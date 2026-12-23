@@ -68,41 +68,63 @@ namespace PhoneInput
 
         public void Draw(Form host, float scale)
         {
-            // The inner glass starts 16 DIP in and has radius 26, sharing all four centers.
-            float radius = (16f + 26f) * scale;
-            _margin = (int)Math.Ceiling(24 * scale);
+            // Pane inset 10 + pane radius 32 = outer radius 42. All four centers align.
+            const float paneInset = 10f;
+            const float paneRadius = 32f;
+            float radius = (paneInset + paneRadius) * scale;
+            _margin = (int)Math.Ceiling(24f * scale);
             Follow(host);
-            RectangleF box = new RectangleF(_margin, _margin, host.Width, host.Height);
-            using (Bitmap bitmap = new Bitmap(host.Width + 2 * _margin, host.Height + 2 * _margin, PixelFormat.Format32bppPArgb))
-            using (Graphics g = Graphics.FromImage(bitmap))
+            int width = host.Width + 2 * _margin;
+            int height = host.Height + 2 * _margin;
+            const int samples = 4;
+            using (Bitmap surface = new Bitmap(width * samples, height * samples, PixelFormat.Format32bppPArgb))
+            using (Bitmap bitmap = new Bitmap(width, height, PixelFormat.Format32bppPArgb))
             {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                using (GraphicsPath edge = Ui.RoundRect(box, radius))
+                using (Graphics g = Graphics.FromImage(surface))
                 {
-                    g.TranslateTransform(0, 5f * scale);
-                    for (int i = 18; i > 0; i--)
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    RectangleF box = new RectangleF(_margin, _margin, host.Width, host.Height);
+                    using (Matrix shadowTransform = new Matrix(samples, 0f, 0f, samples, 0f, 5f * scale * samples))
+                    using (Matrix normalTransform = new Matrix(samples, 0f, 0f, samples, 0f, 0f))
+                    using (GraphicsPath edge = Ui.RoundRect(box, radius))
                     {
-                        using (Pen shadow = new Pen(Color.FromArgb(2 + (18 - i) / 4, 14, 37, 73), 2 * i * scale))
-                            g.DrawPath(shadow, edge);
+                        g.Transform = shadowTransform;
+                        for (int i = 18; i > 0; i--)
+                        {
+                            using (Pen shadow = new Pen(Color.FromArgb(2 + (18 - i) / 4, 14, 37, 73), 2 * i * scale))
+                                g.DrawPath(shadow, edge);
+                        }
+                        g.Transform = normalTransform;
+                        using (LinearGradientBrush rim = new LinearGradientBrush(box, Color.FromArgb(250, 253, 255),
+                            Color.FromArgb(201, 222, 247), 65f))
+                            g.FillPath(rim, edge);
                     }
-                    g.ResetTransform();
-                    using (LinearGradientBrush rim = new LinearGradientBrush(box, Color.FromArgb(250, 253, 255),
-                        Color.FromArgb(201, 222, 247), 65f))
-                        g.FillPath(rim, edge);
+                    // Hide the binary HWND region cut beneath the antialiased rim.
+                    float band = 4f * scale;
+                    box.Inflate(-band, -band);
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    using (GraphicsPath hole = Ui.RoundRect(box, radius - band))
+                        g.FillPath(Brushes.Transparent, hole);
                 }
-                // Keep at least two physical pixels of overlap on either side of
-                // the binary HWND cut. Otherwise subpixel rounding exposes wallpaper.
-                const float band = 4f;
-                box.Inflate(-band, -band);
-                g.CompositingMode = CompositingMode.SourceCopy;
-                using (GraphicsPath hole = Ui.RoundRect(box, radius - band))
-                    g.FillPath(Brushes.Transparent, hole);
+                using (Graphics output = Graphics.FromImage(bitmap))
+                {
+                    output.PixelOffsetMode = PixelOffsetMode.Half;
+                    output.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                    output.CompositingMode = CompositingMode.SourceCopy;
+                    output.DrawImage(surface, new Rectangle(0, 0, width, height),
+                        0, 0, surface.Width, surface.Height, GraphicsUnit.Pixel);
+                }
                 LayeredWindow.Present(this, bitmap);
             }
-            const float inset = 2f;
+            float inset = 2f * scale;
             using (GraphicsPath clip = Ui.RoundRect(new RectangleF(inset, inset, host.Width - 2 * inset, host.Height - 2 * inset), radius - inset))
+            {
+                Region old = host.Region;
                 host.Region = new Region(clip);
+                if (old != null) old.Dispose();
+            }
         }
     }
 }

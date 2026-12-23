@@ -369,7 +369,7 @@ namespace PhoneInput
             else AppIcon.DrawGlyph(g, center, 1.15f);
             Color status = _status == 1 ? Theme.Accent : _status == 2 ? Theme.Danger : Theme.TextTertiary;
             float dot = center + radius * .68f;
-            Ui.FillCircle(g, Theme.MenuSurface, dot, dot, 6f);
+            Ui.FillCircle(g, Theme.OrbRing, dot, dot, 6f);
             Ui.FillCircle(g, status, dot, dot, 4.2f);
         }
 

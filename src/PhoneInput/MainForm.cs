@@ -768,6 +768,8 @@ namespace PhoneInput
             };
 
             ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻打");
+            exitItem.Tag = AppMenuRenderer.DangerTag;
+            exitItem.ForeColor = Theme.MenuDanger;
             exitItem.Click += delegate { Close(); };
 
             menu.Items.Add(openItem);
@@ -884,6 +886,8 @@ namespace PhoneInput
             };
 
             ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻打");
+            exitItem.Tag = AppMenuRenderer.DangerTag;
+            exitItem.ForeColor = Theme.MenuDanger;
             exitItem.Click += delegate { Close(); };
 
             menu.Items.Add(openItem);
@@ -937,20 +941,8 @@ namespace PhoneInput
 
         private ContextMenuStrip CreateStyledMenu()
         {
-            ContextMenuStrip menu = new ContextMenuStrip();
+            GlassContextMenuStrip menu = new GlassContextMenuStrip();
             menu.Font = _fMenu;
-            menu.BackColor = Theme.MenuSurface;
-            menu.ForeColor = Theme.TextPrimary;
-            menu.Renderer = new AppMenuRenderer();
-            menu.ShowImageMargin = false;
-            menu.ShowCheckMargin = false;
-            menu.Padding = new Padding(6);
-            menu.HandleCreated += delegate { NativeMethods.RoundWindow(menu.Handle); };
-            menu.ItemAdded += delegate(object sender, ToolStripItemEventArgs e)
-            {
-                if (e.Item is ToolStripMenuItem) e.Item.Padding = new Padding(6, 5, 6, 5);
-            };
-            menu.DropShadowEnabled = true;
             return menu;
         }
 
@@ -1039,64 +1031,5 @@ namespace PhoneInput
             }
         }
 
-        // ---------------------------------------------------------------------
-        // Native menu styling
-        // ---------------------------------------------------------------------
-
-        private sealed class AppColorTable : ProfessionalColorTable
-        {
-            public override Color ToolStripDropDownBackground { get { return Theme.MenuSurface; } }
-            public override Color MenuBorder { get { return Theme.StrokeStrong; } }
-            public override Color MenuItemBorder { get { return Theme.MenuHover; } }
-            public override Color MenuItemSelected { get { return Theme.MenuHover; } }
-            public override Color MenuItemSelectedGradientBegin { get { return Theme.MenuHover; } }
-            public override Color MenuItemSelectedGradientEnd { get { return Theme.MenuHover; } }
-            public override Color ImageMarginGradientBegin { get { return Theme.MenuSurface; } }
-            public override Color ImageMarginGradientMiddle { get { return Theme.MenuSurface; } }
-            public override Color ImageMarginGradientEnd { get { return Theme.MenuSurface; } }
-            public override Color SeparatorDark { get { return Theme.Stroke; } }
-            public override Color SeparatorLight { get { return Theme.MenuSurface; } }
-        }
-
-        private sealed class AppMenuRenderer : ToolStripProfessionalRenderer
-        {
-            public AppMenuRenderer() : base(new AppColorTable())
-            {
-                RoundedEdges = false;
-            }
-
-            protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
-            {
-                if (!e.Item.Selected || !e.Item.Enabled)
-                {
-                    return;
-                }
-
-                Rectangle bounds = new Rectangle(2, 1, Math.Max(0, e.Item.Width - 4), Math.Max(0, e.Item.Height - 2));
-                using (GraphicsPath path = Ui.RoundRect(bounds, 8f))
-                using (SolidBrush brush = new SolidBrush(Theme.MenuHover))
-                {
-                    SmoothingMode previous = e.Graphics.SmoothingMode;
-                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                    e.Graphics.FillPath(brush, path);
-                    e.Graphics.SmoothingMode = previous;
-                }
-            }
-
-            protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
-            {
-                e.TextColor = e.Item.Enabled ? Theme.TextPrimary : Theme.TextTertiary;
-                base.OnRenderItemText(e);
-            }
-
-            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
-            {
-                int y = e.Item.Height / 2;
-                using (Pen pen = new Pen(Theme.Stroke, 1f))
-                {
-                    e.Graphics.DrawLine(pen, 10, y, Math.Max(10, e.Item.Width - 10), y);
-                }
-            }
-        }
     }
 }
