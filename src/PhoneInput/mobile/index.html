@@ -30,11 +30,11 @@
     </header>
     <section class="intro">
       <h1><label for="text">输入文字</label></h1>
-      <p>点一下电脑输入框，再用手机键盘的麦克风口述。</p>
+      <p>点一下电脑输入框，再用手机键盘的麦克风口述。完成后按回车发送，Shift+回车换行。</p>
     </section>
     <form id="composer" novalidate>
       <div class="editor glass" data-radius="26" data-inset="2">
-        <textarea id="text" name="text" maxlength="10000" placeholder="语音输入、打字或粘贴…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="enter"></textarea>
+        <textarea id="text" name="text" maxlength="10000" placeholder="语音输入、打字或粘贴…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></textarea>
         <div class="toolbar">
           <button id="modeToggle" type="button" title="切换发送模式" aria-label="发送模式：点击发送，点击切换为实时同步" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13m-3-3 3 3-3 3M20 16H7m3-3-3 3 3 3"/></svg>

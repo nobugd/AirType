@@ -32,6 +32,7 @@ Voice input at a desktop usually means a specific input method, a PC microphone,
 - **Step-by-step help:** the help button opens a three-step guide and LAN privacy notes; close it with the button or `Esc`.
 - **Main-window settings button:** a sliders icon button in the title bar opens the same quick menu under the button, with floating-ball appearance, close behavior, hide/show floating ball, copy pairing link, refresh QR and Exit. The button highlight resets automatically when the menu closes.
 - **Phone page:** the phone page shares the new branding and light glass styling, makes room for the on-screen keyboard, and keeps focus and keyboard open while sending without reloading.
+- **Enter to send:** press `Enter` to send to the PC (`Shift+Enter` inserts a newline; `Ctrl/Cmd+Enter` also sends). Enter used to confirm an IME candidate never sends. In live-sync mode Enter stays a newline so already-synced text is not sent twice.
 - **Two phone modes:** the toggle below the text box switches between "Click to send" and "Live sync". Live sync incrementally mirrors insertions, deletions, edits and clearing from the phone to the currently focused PC input. When the PC input loses focus, syncing stops, the phone switches back to Click to send and clears its text box so stale content cannot be auto-filled into the next field.
 - **Floating ball appearance:** the "Floating ball appearance" submenu (on the context menu or the main-window settings button) offers five modes: glass orb, cat head, cream-white lounging cat, golden-shaded lounging cat and Lucky (blue-grey harness, animated full body). See "Floating ball and pet guide" below for shapes, colors, animations and best-fit scenarios.
 - **Switching pets and floating ball:** change the appearance from the main-window settings button, the floating-ball context menu or the tray icon menu. The change applies immediately and is remembered on the next launch.
@@ -117,7 +118,7 @@ Requires Windows 10 / 11 (x64) and the Microsoft Edge WebView2 Runtime (usually 
 2. **Scan the QR code in the PC window.** The top of the phone page shows that it is connected.
 3. **Click the place on the PC where the text should go.** For example, the cursor in an AI chat box, an editor or Notepad.
 4. **Tap the phone text box to raise the keyboard, then tap the microphone key.** Speak, then check what was recognized.
-5. **Tap "Send to PC".** The text appears at the cursor you selected a moment ago.
+5. **Tap "Send to PC" or press Enter.** The text appears at the cursor you selected a moment ago; use `Shift+Enter` for a line break.
 
 Tips:
 

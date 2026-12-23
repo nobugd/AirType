@@ -73,6 +73,7 @@
 
   function updateModeUi() {
     if (modeLabel) modeLabel.textContent = liveMode ? '实时同步' : '点击发送';
+    textarea.setAttribute('enterkeyhint', liveMode ? 'enter' : 'send');
     if (modeToggle) {
       modeToggle.classList.toggle('is-live', liveMode);
       modeToggle.setAttribute('aria-pressed', liveMode ? 'true' : 'false');
@@ -403,17 +404,32 @@
     }
   });
 
-  textarea.addEventListener('keydown', function (event) {
-    if (!event.isComposing && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      if (!busy) {
-        if (typeof form.requestSubmit === 'function') {
-          form.requestSubmit();
-        } else {
-          form.dispatchEvent(new Event('submit', { cancelable: true }));
-        }
-      }
+  function requestSend() {
+    if (busy) return;
+    if (typeof form.requestSubmit === 'function') {
+      form.requestSubmit();
+    } else {
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
     }
+  }
+
+  textarea.addEventListener('keydown', function (event) {
+    // Enter during IME composition only confirms the candidate; never send it.
+    if (event.isComposing || event.keyCode === 229 || event.key !== 'Enter') {
+      return;
+    }
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      requestSend();
+      return;
+    }
+    // In live sync the text is already mirrored to the PC: Enter stays a newline,
+    // while Shift+Enter always inserts a line break in both modes.
+    if (event.shiftKey || event.altKey || liveMode) {
+      return;
+    }
+    event.preventDefault();
+    requestSend();
   });
 
   clearBtn.addEventListener('click', function () {
