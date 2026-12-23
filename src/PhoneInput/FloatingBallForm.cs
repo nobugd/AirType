@@ -395,8 +395,10 @@ namespace PhoneInput
 
         private RectangleF VisualBounds()
         {
+            // Tight extents of the scaled cat head plus one pixel for its outline.
+            // Keeping margins small preserves a full 12px hover strip when docked.
             return _cat
-                ? new RectangleF(4f, 2f, 54f, 58f)
+                ? new RectangleF(12f, 13f, 38f, 34f)
                 : new RectangleF(LogicalMargin, LogicalMargin, LogicalBall, LogicalBall);
         }
 
