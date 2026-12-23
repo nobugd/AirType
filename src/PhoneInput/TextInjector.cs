@@ -232,6 +232,23 @@ namespace PhoneInput
             return InjectResult.Success();
         }
 
+        public static InjectResult PressEnter()
+        {
+            uint mapped = NativeMethods.MapVirtualKey(NativeMethods.VK_RETURN, 0);
+            ushort scan = mapped == 0 ? (ushort)0x1C : (ushort)mapped;
+            NativeMethods.INPUT[] events = new NativeMethods.INPUT[]
+            {
+                CreateKey(NativeMethods.VK_RETURN, scan, 0),
+                CreateKey(NativeMethods.VK_RETURN, scan, NativeMethods.KEYEVENTF_KEYUP)
+            };
+            uint sent = NativeMethods.SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(NativeMethods.INPUT)));
+            if (sent != (uint)events.Length)
+            {
+                return InjectResult.Failure("文字已输入，但回车提交失败，请在电脑上手动按回车。");
+            }
+            return InjectResult.Success();
+        }
+
         public static InjectResult DeleteBack(int count)
         {
             if (count <= 0)

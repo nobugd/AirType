@@ -105,7 +105,7 @@ namespace PhoneInput
                 }
             }
             catch (Exception) { }
-            return false;
+            return true;
         }
 
         public MainForm()
@@ -665,7 +665,7 @@ namespace PhoneInput
             PushState();
         }
 
-        private SendResult HandleIncomingText(string text)
+        private SendResult HandleIncomingText(string text, bool pressEnter)
         {
             string invalid = TextInjector.Validate(text);
             if (invalid != null)
@@ -688,6 +688,14 @@ namespace PhoneInput
                 if (!injected.Ok)
                 {
                     return SendResult.Failure(422, injected.Error);
+                }
+                if (pressEnter)
+                {
+                    InjectResult submitted = TextInjector.PressEnter();
+                    if (!submitted.Ok)
+                    {
+                        return SendResult.Failure(422, submitted.Error);
+                    }
                 }
 
                 DateTime time = DateTime.Now;

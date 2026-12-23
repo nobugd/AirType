@@ -33,6 +33,7 @@
   var syncTimer = 0;
   var syncHeartbeat = 0;
   var syncComposing = false;
+  var submitWithEnter = false;
 
   function setConn(state) {
     conn.setAttribute('data-state', state);
@@ -320,6 +321,8 @@
   }
 
   form.addEventListener('submit', async function (event) {
+    var pressEnter = submitWithEnter;
+    submitWithEnter = false;
     event.preventDefault();
     if (liveMode) {
       stopLiveMode('已停止实时同步，可继续编辑后发送。', '');
@@ -344,12 +347,16 @@
     setNotice('', '');
 
     try {
+      var sendHeaders = {
+        'Content-Type': 'text/plain;charset=UTF-8',
+        'X-Token': token
+      };
+      if (pressEnter) {
+        sendHeaders['X-Press-Enter'] = '1';
+      }
       var response = await fetch('/api/send', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'text/plain;charset=UTF-8',
-          'X-Token': token
-        },
+        headers: sendHeaders,
         body: value,
         cache: 'no-store'
       });
@@ -404,12 +411,17 @@
     }
   });
 
-  function requestSend() {
+  function requestSend(withEnter) {
     if (busy) return;
-    if (typeof form.requestSubmit === 'function') {
-      form.requestSubmit();
-    } else {
-      form.dispatchEvent(new Event('submit', { cancelable: true }));
+    submitWithEnter = !!withEnter;
+    try {
+      if (typeof form.requestSubmit === 'function') {
+        form.requestSubmit();
+      } else {
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+      }
+    } finally {
+      submitWithEnter = false;
     }
   }
 
@@ -422,7 +434,7 @@
     }
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
-      requestSend();
+      requestSend(true);
       return;
     }
     // In live sync the text is already mirrored to the PC: Enter stays a newline,
@@ -431,7 +443,7 @@
       return;
     }
     event.preventDefault();
-    requestSend();
+    requestSend(true);
   });
 
   clearBtn.addEventListener('click', function () {

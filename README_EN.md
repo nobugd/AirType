@@ -18,8 +18,8 @@ Scan a QR code in your phone browser—no mobile app, no PC microphone, no cloud
 ## Highlights
 
 - **Phone voice straight to PC cursor**: Keep using the iOS/Android voice keyboard you already love—works in any Windows editor, browser or AI chat box.
-- **Click-to-send & Live sync**: Review and hit `Enter` to send (`Shift+Enter` for newline), or toggle **Live sync** to mirror dictation and edits in real time. Moving focus on the PC automatically stops syncing and clears the phone box so text never leaks into another field.
-- **Two synchronized themes**: Switch between **Aurora Glass** and **Apple Minimal** from the title bar—window chrome, context menus and bubbles update together.
+- **Click-to-send & Live sync**: Review and hit `Enter` to type the text and press Enter once on the PC to submit (`Shift+Enter` for newline); tapping **Send to PC** only types the text without an extra Enter. Or toggle **Live sync** to mirror dictation and edits in real time. Moving focus on the PC automatically stops syncing and clears the phone box so text never leaks into another field.
+- **Two synchronized themes**: Starts in **Apple Minimal**; switch to **Aurora Glass** from the title bar and the window chrome, context menus and bubbles update together.
 - **Interactive desktop pets**: 5 switchable appearances with edge docking, peek-out animations and `Ctrl + scroll` resizing (80%–200%, default 120%).
 - **Local-only & private**: No audio recording, no external servers. Every pairing URL includes a random token; refreshing the QR code invalidates old links immediately.
 
@@ -42,7 +42,7 @@ Grab a zip from the [latest release](https://github.com/nobugd/AirType/releases/
 
 1. **Launch** `AirType.exe` (allow access on **Private networks** if Windows Firewall prompts).
 2. **Scan** the QR code on your phone over the same Wi-Fi.
-3. **Dictate & send**: Click the target input box on your PC, dictate on your phone keyboard, and tap **Send to PC** (or press `Enter`).
+3. **Dictate & send**: Click the target input box on your PC, dictate on your phone keyboard, and tap **Send to PC** (injects text only) or press `Enter` (injects text and presses Enter once on the PC to submit).
 
 ---
 

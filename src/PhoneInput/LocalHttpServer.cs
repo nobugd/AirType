@@ -52,13 +52,13 @@ namespace PhoneInput
         private readonly TcpListener _listener;
         private readonly Thread _acceptThread;
         private readonly Func<string> _tokenProvider;
-        private readonly Func<string, SendResult> _sendHandler;
+        private readonly Func<string, bool, SendResult> _sendHandler;
         private readonly Func<SyncRequest, SyncResult> _syncHandler;
         private readonly int _port;
         private volatile bool _disposed;
         private int _activeClients;
 
-        public LocalHttpServer(int preferredPort, Func<string> tokenProvider, Func<string, SendResult> sendHandler,
+        public LocalHttpServer(int preferredPort, Func<string> tokenProvider, Func<string, bool, SendResult> sendHandler,
             Func<SyncRequest, SyncResult> syncHandler)
         {
             _tokenProvider = tokenProvider;
@@ -390,10 +390,14 @@ namespace PhoneInput
                     text = text.Substring(1);
                 }
 
+                string pressHeader;
+                bool pressEnter = headers.TryGetValue("x-press-enter", out pressHeader) &&
+                    string.Equals(pressHeader, "1", StringComparison.Ordinal);
+
                 SendResult result;
                 try
                 {
-                    result = _sendHandler(text);
+                    result = _sendHandler(text, pressEnter);
                 }
                 catch
                 {

@@ -22,11 +22,13 @@
   let tipTimer;
   let lastTotal;
   let networks = [];
-  let currentTheme = 'aurora';
+  let currentTheme = 'apple';
   let activeTipText = '';
 
   function applyTheme(theme) {
-    const next = theme === 'apple' ? 'apple' : 'aurora';
+    // Unknown or missing theme keeps the Apple default; only an explicit
+    // "aurora" request switches to the glass theme.
+    const next = theme === 'aurora' ? 'aurora' : 'apple';
     currentTheme = next;
     document.documentElement.dataset.theme = next;
     if (window.PhoneInputShadows) {

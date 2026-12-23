@@ -62,7 +62,7 @@
   }
 
   function applyShadowPalette(themeName) {
-    const preset = PRESETS[themeName] || PRESETS.aurora;
+    const preset = PRESETS[themeName] || PRESETS.apple;
     const root = document.documentElement;
     for (const [level, cfg] of Object.entries(preset.levels)) {
       root.style.setProperty(`--shadow-${level}`, buildLayeredShadow(cfg, preset.tint));
@@ -84,5 +84,5 @@
     applyShadowPalette
   };
 
-  applyShadowPalette('aurora');
+  applyShadowPalette('apple');
 })();
