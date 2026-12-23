@@ -1564,7 +1564,9 @@ namespace PhoneInput
                     g.PixelOffsetMode = PixelOffsetMode.Half;
                     float factor = surface.Width / CurrentLogicalWidth;
                     float visualFactor = factor * _visualScale;
-                    g.TranslateTransform(CurrentLogicalWidth / 2f, CurrentLogicalHeight / 2f);
+                    // Scale around the pixel center of the buffer. Using logical
+                    // center here left the scaled pet/ball shifted up-left and clipped.
+                    g.TranslateTransform(surface.Width / 2f, surface.Height / 2f);
                     g.ScaleTransform(visualFactor, visualFactor);
                     g.TranslateTransform(-CurrentLogicalWidth / 2f, -CurrentLogicalHeight / 2f);
                     // Clip within this monitor instead of sliding an HWND onto its neighbour.
@@ -1604,7 +1606,7 @@ namespace PhoneInput
                     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                     float visualScale = EffectiveScale * _visualScale;
-                    g.TranslateTransform(CurrentLogicalWidth / 2f, CurrentLogicalHeight / 2f);
+                    g.TranslateTransform(width / 2f, height / 2f);
                     g.ScaleTransform(visualScale, visualScale);
                     g.TranslateTransform(-CurrentLogicalWidth / 2f, -CurrentLogicalHeight / 2f);
 
