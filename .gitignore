@@ -1,0 +1,19 @@
+# 临时调试目录与脚本产物
+.tmp/
+*.log
+
+# 构建中间产物（dist/ 交付物纳入版本管理）
+bin/
+obj/
+
+# 编辑器 / 工具缓存
+.vs/
+*.user
+*.suo
+*.pdb
+*.cache
+
+# 系统文件
+Thumbs.db
+desktop.ini
+.DS_Store

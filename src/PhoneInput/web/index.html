@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>轻打</title>
+  <style>
+/*__CSS__*/
+  </style>
+</head>
+<body tabindex="-1" autofocus>
+  <svg class="sky" viewBox="0 0 760 504" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="wave" x1="0" y1="1" x2="1" y2="0">
+        <stop stop-color="#ade5f6"/><stop offset=".42" stop-color="#96c5ff"/><stop offset=".75" stop-color="#c2ceff"/><stop offset="1" stop-color="#ece8ff"/>
+      </linearGradient>
+      <linearGradient id="crest" x1="0" y1="0" x2=".28" y2="1">
+        <stop stop-color="#fcfeff" stop-opacity=".82"/><stop offset="1" stop-color="#adccff" stop-opacity=".22"/>
+      </linearGradient>
+      <filter id="haze" x="-20%" y="-30%" width="140%" height="160%"><feGaussianBlur stdDeviation="13"/></filter>
+    </defs>
+    <g filter="url(#haze)">
+      <path fill="url(#wave)" d="M-80 199C157 403 354 138 513 78S747 12 860 100V600H-80Z"/>
+      <path fill="url(#crest)" d="M-80 128C272 413 393 105 836 208V600H-80Z"/>
+      <path fill="#f0faff" fill-opacity=".6" d="M-80 499C326 314 412 625 839 134V600H-80Z"/>
+    </g>
+  </svg>
+  <div class="pane" data-radius="26" aria-hidden="true"></div>
+  <header id="titlebar">
+    <div class="mark" data-radius="10" aria-hidden="true"></div>
+    <strong>轻打</strong>
+    <div id="status" role="status">正在启动</div>
+    <button id="help" title="使用帮助" aria-label="使用帮助" aria-expanded="false" aria-controls="guide">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.1a2.7 2.7 0 1 1 4.1 2.3c-1.2.8-1.5 1.1-1.5 2.3M12 16.8v.1"/></svg>
+    </button>
+    <button id="btnMin" title="最小化到托盘" aria-label="最小化到托盘"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="btnClose" title="退出轻打" aria-label="退出轻打"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </header>
+  <main>
+    <section class="pair">
+      <h1>扫码连接</h1>
+      <p>手机和电脑需连接同一 Wi-Fi</p>
+      <div class="tile" data-radius="30" data-inset="7">
+        <img id="qrImg" data-radius="23" alt="用手机扫码打开输入页" hidden>
+        <div id="placeholder">
+          <svg viewBox="0 0 24 24"><path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3M6 12h12"/></svg>
+          <strong id="phTitle">正在准备二维码</strong>
+          <span id="phSub"></span>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="btnCopy" disabled><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="3"/><path d="M15.5 5v-.2A2.8 2.8 0 0 0 12.8 2H6a3 3 0 0 0-3 3v7a3 3 0 0 0 2 2.8"/></svg>复制链接</button>
+        <button id="refreshPill" title="刷新二维码，旧链接将立即失效"><svg viewBox="0 0 24 24"><path d="M20 10a8.2 8.2 0 1 0-.6 6M20 4v6h-6"/></svg>刷新</button>
+      </div>
+    </section>
+    <section class="recent glass" data-radius="24">
+      <div class="recent-head"><h2>最近发送</h2><span id="sentMeta">共 0 条</span></div>
+      <div id="empty">
+        <svg class="papers" viewBox="0 0 128 108" aria-hidden="true">
+          <defs>
+            <linearGradient id="back" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#95d8ff"/><stop offset="1" stop-color="#327af5"/></linearGradient>
+            <linearGradient id="front" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#eef7ff" stop-opacity=".89"/></linearGradient>
+          </defs>
+          <rect x="32" y="15" width="73" height="58" rx="15" fill="url(#back)" transform="rotate(13 68 44)"/>
+          <g transform="rotate(-8 56 59)">
+            <rect x="19" y="30" width="76" height="58" rx="15" fill="url(#front)" stroke="#fff" stroke-width="1.6"/>
+            <path d="M36 52h30m-30 13h19" stroke="#8db4e4" stroke-width="5" stroke-linecap="round"/>
+            <path d="M76 46v26" stroke="#1675eb" stroke-width="4" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <strong>暂无发送记录</strong>
+        <p>从手机发送后，这里会显示最近 5 条内容</p>
+      </div>
+      <ol id="recentBody" hidden></ol>
+    </section>
+  </main>
+  <footer>
+    <button id="networkPill" aria-expanded="false" aria-controls="networkPopover" disabled>
+      <svg viewBox="0 0 24 24"><path d="M2 8a15 15 0 0 1 20 0M5.5 11.6a10 10 0 0 1 13 0M9 15.1a5 5 0 0 1 6 0M12 18.5v.15" stroke-width="2.2"/></svg>
+      <span id="networkLabel">正在获取网络地址</span>
+      <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="hint"><svg viewBox="0 0 24 24"><path d="M8 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8m8-16h-2a2 2 0 0 0-2 2m4 14h-2a2 2 0 0 1-2-2M9 12h6"/></svg>先在电脑上点选输入框，再用手机发送</div>
+  </footer>
+  <aside class="glass popover" id="guide" data-radius="18" hidden>
+    <strong>如何使用轻打</strong>
+    <p>扫码后，在电脑上点选输入框。点手机键盘的麦克风口述，确认文字后发送，内容就会出现在电脑光标处。</p>
+    <p>手机打不开页面？请确认两台设备在同一局域网，允许轻打通过专用网络防火墙，并检查左下角的网络地址。</p>
+    <p>仅向信任的设备分享链接。刷新二维码后，旧链接立即失效。</p>
+  </aside>
+  <div class="glass popover" id="networkPopover" data-radius="18" hidden></div>
+  <div id="toast" role="status"></div>
+  <script>
+/*__JS__*/
+  </script>
+</body>
+</html>

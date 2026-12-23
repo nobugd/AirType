@@ -1,0 +1,303 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+namespace PhoneInput
+{
+    internal enum ForegroundKind
+    {
+        OtherApp,
+        OwnApp,
+        NoInput
+    }
+
+    internal sealed class InjectResult
+    {
+        public bool Ok;
+        public string Error;
+
+        public static InjectResult Success()
+        {
+            return new InjectResult { Ok = true };
+        }
+
+        public static InjectResult Failure(string error)
+        {
+            return new InjectResult { Ok = false, Error = error };
+        }
+    }
+
+    internal sealed class SendResult
+    {
+        public bool Succeeded;
+        public int Status;
+        public string Error;
+
+        public static SendResult Success()
+        {
+            return new SendResult { Succeeded = true, Status = 200 };
+        }
+
+        public static SendResult Failure(int status, string error)
+        {
+            return new SendResult { Succeeded = false, Status = status, Error = error };
+        }
+    }
+
+    internal static class TextInjector
+    {
+        public const int MaxLength = 10000;
+        private static readonly uint CurrentProcessId = (uint)Process.GetCurrentProcess().Id;
+
+        public static string Validate(string text)
+        {
+            if (text == null || text.Trim().Length == 0)
+            {
+                return "还没有内容，先写点什么吧。";
+            }
+            if (text.Length > MaxLength)
+            {
+                return "内容太长了，最多支持 10000 字。";
+            }
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if ((c < 0x20 && c != '\n' && c != '\r' && c != '\t') || c == 0x7F)
+                {
+                    return "内容里包含不支持的控制字符。";
+                }
+            }
+            return null;
+        }
+
+        public static ForegroundKind InspectForeground()
+        {
+            IntPtr hwnd = NativeMethods.GetForegroundWindow();
+            if (hwnd == IntPtr.Zero)
+            {
+                return ForegroundKind.NoInput;
+            }
+
+            uint processId;
+            NativeMethods.GetWindowThreadProcessId(hwnd, out processId);
+            if (processId == CurrentProcessId)
+            {
+                return ForegroundKind.OwnApp;
+            }
+
+            StringBuilder className = new StringBuilder(96);
+            int length = NativeMethods.GetClassName(hwnd, className, className.Capacity);
+            if (length > 0)
+            {
+                string name = className.ToString();
+                if (name == "Progman" || name == "WorkerW" || name == "Shell_TrayWnd" ||
+                    name == "Shell_SecondaryTrayWnd" || name == "MultitaskingViewFrame" ||
+                    name == "ForegroundStaging")
+                {
+                    return ForegroundKind.NoInput;
+                }
+            }
+
+            return ForegroundKind.OtherApp;
+        }
+
+        public static InjectResult Type(string text)
+        {
+            ForegroundKind foreground = InspectForeground();
+            if (foreground == ForegroundKind.OwnApp)
+            {
+                return InjectResult.Failure("电脑上的光标还在轻打窗口里。请先在电脑上点一下要输入的地方，再发送。");
+            }
+            if (foreground == ForegroundKind.NoInput)
+            {
+                return InjectResult.Failure("电脑当前没有选中输入框。请先在电脑上点一下要输入的地方，再发送。");
+            }
+
+            string normalized = Normalize(text);
+            List<NativeMethods.INPUT> events = new List<NativeMethods.INPUT>(140);
+            int index = 0;
+
+            while (index < normalized.Length)
+            {
+                events.Clear();
+                int units = 0;
+
+                // Flush in small batches so long messages stay responsive, but never
+                // split a surrogate pair across two SendInput calls.
+                while (index < normalized.Length && units < 64)
+                {
+                    char c = normalized[index];
+                    if (c == '\n')
+                    {
+                        AddEnter(events);
+                        index++;
+                        units++;
+                    }
+                    else if (char.IsHighSurrogate(c) && index + 1 < normalized.Length &&
+                             char.IsLowSurrogate(normalized[index + 1]))
+                    {
+                        AddUnicode(events, c);
+                        AddUnicode(events, normalized[index + 1]);
+                        index += 2;
+                        units += 2;
+                    }
+                    else if (char.IsSurrogate(c))
+                    {
+                        index++;
+                    }
+                    else
+                    {
+                        AddUnicode(events, c);
+                        index++;
+                        units++;
+                    }
+                }
+
+                if (events.Count == 0)
+                {
+                    continue;
+                }
+
+                NativeMethods.INPUT[] batch = events.ToArray();
+                uint sent = NativeMethods.SendInput((uint)batch.Length, batch, Marshal.SizeOf(typeof(NativeMethods.INPUT)));
+                if (sent != (uint)batch.Length)
+                {
+                    return InjectResult.Failure("文字没能输入到电脑，请再试一次。");
+                }
+
+                if (index < normalized.Length)
+                {
+                    Thread.Sleep(2);
+                }
+            }
+
+            return InjectResult.Success();
+        }
+
+        public static string Preview(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return string.Empty;
+            }
+
+            StringBuilder sb = new StringBuilder(Math.Min(text.Length, 140) + 8);
+            bool pendingSpace = false;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+
+                if (c == '\r' || c == '\n')
+                {
+                    if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
+                    {
+                        i++;
+                    }
+                    if (sb.Length > 0 && !EndsWithSeparator(sb))
+                    {
+                        sb.Append(" / ");
+                        pendingSpace = false;
+                    }
+                    continue;
+                }
+
+                if (c == '\t' || char.IsWhiteSpace(c))
+                {
+                    if (sb.Length > 0)
+                    {
+                        pendingSpace = true;
+                    }
+                    continue;
+                }
+
+                if (c < 0x20 || c == 0x7F)
+                {
+                    continue;
+                }
+
+                if (pendingSpace)
+                {
+                    sb.Append(' ');
+                    pendingSpace = false;
+                }
+                sb.Append(c);
+
+                if (sb.Length >= 120)
+                {
+                    break;
+                }
+            }
+
+            string result = sb.ToString();
+            while (result.EndsWith(" / ", StringComparison.Ordinal))
+            {
+                result = result.Substring(0, result.Length - 3);
+            }
+            return result;
+        }
+
+        private static bool EndsWithSeparator(StringBuilder sb)
+        {
+            int length = sb.Length;
+            return length >= 3 && sb[length - 3] == ' ' && sb[length - 2] == '/' && sb[length - 1] == ' ';
+        }
+
+        private static string Normalize(string text)
+        {
+            StringBuilder sb = new StringBuilder(text.Length + 16);
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '\r')
+                {
+                    if (i + 1 < text.Length && text[i + 1] == '\n')
+                    {
+                        i++;
+                    }
+                    sb.Append('\n');
+                }
+                else if (c == '\t')
+                {
+                    sb.Append("    ");
+                }
+                else
+                {
+                    sb.Append(c);
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static void AddUnicode(List<NativeMethods.INPUT> events, char value)
+        {
+            events.Add(CreateKey(0, value, NativeMethods.KEYEVENTF_UNICODE));
+            events.Add(CreateKey(0, value, NativeMethods.KEYEVENTF_UNICODE | NativeMethods.KEYEVENTF_KEYUP));
+        }
+
+        private static void AddEnter(List<NativeMethods.INPUT> events)
+        {
+            uint mapped = NativeMethods.MapVirtualKey(NativeMethods.VK_RETURN, 0);
+            ushort scan = mapped == 0 ? (ushort)0x1C : (ushort)mapped;
+            events.Add(CreateKey(NativeMethods.VK_RETURN, scan, 0));
+            events.Add(CreateKey(NativeMethods.VK_RETURN, scan, NativeMethods.KEYEVENTF_KEYUP));
+        }
+
+        private static NativeMethods.INPUT CreateKey(ushort virtualKey, ushort scanCode, uint flags)
+        {
+            NativeMethods.INPUT input = new NativeMethods.INPUT();
+            input.type = NativeMethods.INPUT_KEYBOARD;
+            NativeMethods.KEYBDINPUT keyboard = new NativeMethods.KEYBDINPUT();
+            keyboard.wVk = virtualKey;
+            keyboard.wScan = scanCode;
+            keyboard.dwFlags = flags;
+            keyboard.time = 0;
+            keyboard.dwExtraInfo = IntPtr.Zero;
+            input.u.ki = keyboard;
+            return input;
+        }
+    }
+}

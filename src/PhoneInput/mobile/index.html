@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#eff7ff">
+  <meta name="format-detection" content="telephone=no">
+  <title>轻打 · 发送到电脑</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <main class="shell" id="shell">
+    <header>
+      <div class="mark" data-radius="10" aria-hidden="true"></div>
+      <strong>轻打</strong>
+      <div id="conn" role="status" data-state="checking"><span id="conn-text">连接中</span></div>
+    </header>
+    <section class="intro">
+      <h1><label for="text">输入文字</label></h1>
+      <p>点一下电脑输入框，再用手机键盘的麦克风口述。</p>
+    </section>
+    <form id="composer" novalidate>
+      <div class="editor glass" data-radius="26" data-inset="2">
+        <textarea id="text" name="text" maxlength="10000" placeholder="语音输入、打字或粘贴…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="enter"></textarea>
+        <div class="toolbar">
+          <button id="clear" type="button" hidden>清空</button>
+          <span id="count">0 / 10000</span>
+        </div>
+      </div>
+      <div class="notice" id="notice" role="status"></div>
+      <button id="send" type="submit">
+        <span id="send-label">发送到电脑</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8m-4-4v4"/></svg>
+      </button>
+    </form>
+  </main>
+  <section id="fatal" role="alert" hidden>
+    <div class="glass fatal-card" data-radius="26">
+      <div class="mark" data-radius="10" aria-hidden="true"></div>
+      <h2 id="fatal-title">二维码已失效</h2>
+      <p id="fatal-text">请重新扫描电脑上的二维码。</p>
+    </div>
+  </section>
+  <script src="/corners.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>

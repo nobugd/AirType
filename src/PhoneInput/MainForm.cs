@@ -1,0 +1,1100 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using QRCoder;
+
+namespace PhoneInput
+{
+    internal sealed class MainForm : Form
+    {
+        private const float LogicalWidth = 760f;
+        private const float LogicalHeight = 504f;
+
+        private sealed class RecentItem
+        {
+            public DateTime Time;
+            public string Preview;
+            public int Length;
+        }
+
+        private float _scale;
+        private readonly NotifyIcon _trayIcon;
+        private readonly ContextMenuStrip _trayMenu;
+        private readonly Icon _formIcon;
+        private readonly Icon _trayIconImage;
+        private readonly string _uiFamily;
+        private readonly Font _fMenu;
+        private readonly Font _fMenuBold;
+
+        private WebView2 _webView;
+        private bool _webReady;
+        private string _webHtml;
+
+        private static readonly string CatPreference = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "cat.enabled");
+        private bool _catEnabled = File.Exists(CatPreference);
+        private WindowRim _rim;
+        private FloatingBallForm _ball;
+        private List<NetworkOption> _networks = new List<NetworkOption>();
+        private NetworkOption _currentNetwork;
+        private LocalHttpServer _server;
+        private string _qrDataUrl;
+        private string _token = string.Empty;
+        private string _url;
+        private string _serviceError;
+        private bool _serviceReady;
+        private bool _starting = true;
+        private int _port;
+        private int _sending;
+        private int _sentTotal;
+        private readonly List<RecentItem> _recent = new List<RecentItem>();
+
+        private bool _trayHintShown;
+        private bool _cleaned;
+
+        public MainForm()
+        {
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = true;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            KeyPreview = true;
+            BackColor = Theme.Backdrop;
+            Text = "轻打";
+
+            using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero))
+            {
+                _scale = Math.Max(1f, screen.DpiX / 96f);
+            }
+
+            Rectangle workArea = Screen.PrimaryScreen.WorkingArea;
+            ClientSize = WindowSize(workArea);
+            int x = workArea.Left + Math.Max(0, (workArea.Width - Width) / 2);
+            int y = workArea.Top + Math.Max(0, (workArea.Height - Height) / 2);
+            Location = new Point(x, y);
+
+            _uiFamily = PickUIFamily();
+            _fMenu = new Font(_uiFamily, 10f, FontStyle.Regular, GraphicsUnit.Point);
+            _fMenuBold = new Font(_uiFamily, 10f, FontStyle.Bold, GraphicsUnit.Point);
+
+            _formIcon = AppIcon.CreateIcon(Math.Max(16, (int)Math.Round(32f * _scale)));
+            Icon = _formIcon;
+            _trayIconImage = AppIcon.CreateIcon(Math.Max(16, SystemInformation.SmallIconSize.Width));
+            _trayMenu = BuildTrayMenu();
+            _trayIcon = new NotifyIcon();
+            _trayIcon.Icon = _trayIconImage;
+            _trayIcon.Text = "轻打 · 正在运行";
+            _trayIcon.ContextMenuStrip = _trayMenu;
+            _trayIcon.Visible = true;
+            _trayIcon.MouseClick += delegate(object sender, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    RestoreFromTray();
+                }
+            };
+
+            _webHtml = BuildWebHtml();
+        }
+
+        protected override void OnLocationChanged(EventArgs e)
+        {
+            base.OnLocationChanged(e);
+            if (_rim != null) _rim.Follow(this);
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (_rim != null) _rim.Visible = Visible;
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            _rim = new WindowRim();
+            _rim.Show(this);
+            _rim.Draw(this, _scale);
+            EnsureBall();
+            StartService();
+            InitializeWebViewAsync();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == NativeMethods.WM_DPICHANGED)
+            {
+                Point origin = NativeMethods.SuggestedLocation(m.LParam);
+                _scale = (m.WParam.ToInt32() & 0xffff) / 96f;
+                base.WndProc(ref m);
+                Bounds = new Rectangle(origin, WindowSize(Screen.FromPoint(origin).WorkingArea));
+                if (_rim != null) _rim.Draw(this, _scale);
+                return;
+            }
+            if (m.Msg == Program.ShowWindowMessage)
+            {
+                RestoreFromTray();
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            Cleanup();
+            base.OnFormClosed(e);
+        }
+
+        // ---------------------------------------------------------------------
+        // WebView2 host
+        // ---------------------------------------------------------------------
+
+        private async void InitializeWebViewAsync()
+        {
+            try
+            {
+                string userData = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "PhoneInput", "WebView2");
+                Directory.CreateDirectory(userData);
+
+                CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData);
+                if (IsDisposed || Disposing)
+                {
+                    return;
+                }
+
+                WebView2 view = new WebView2();
+                view.Dock = DockStyle.Fill;
+                view.DefaultBackgroundColor = Theme.Backdrop;
+                Controls.Add(view);
+                _webView = view;
+
+                await view.EnsureCoreWebView2Async(environment);
+                if (IsDisposed || Disposing)
+                {
+                    return;
+                }
+
+                CoreWebView2 core = view.CoreWebView2;
+                CoreWebView2Settings settings = core.Settings;
+                settings.IsStatusBarEnabled = false;
+                settings.AreDefaultContextMenusEnabled = false;
+                settings.AreDevToolsEnabled = false;
+                settings.IsZoomControlEnabled = false;
+                settings.IsBuiltInErrorPageEnabled = false;
+                settings.IsPasswordAutosaveEnabled = false;
+                settings.IsGeneralAutofillEnabled = false;
+                settings.IsSwipeNavigationEnabled = false;
+                settings.IsPinchZoomEnabled = false;
+
+                core.NewWindowRequested += delegate(object sender, CoreWebView2NewWindowRequestedEventArgs args)
+                {
+                    args.Handled = true;
+                };
+                core.WebMessageReceived += OnWebMessageReceived;
+                core.NavigationCompleted += delegate
+                {
+                    if (IsDisposed || Disposing)
+                    {
+                        return;
+                    }
+                    _webReady = true;
+                    PushState();
+                };
+
+                core.NavigateToString(_webHtml);
+            }
+            catch (Exception ex)
+            {
+                if (Disposing || IsDisposed) return;
+                MessageBox.Show(this, "无法打开轻打界面，请检查 Microsoft Edge WebView2 运行时。\n\n" + ex.Message,
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+            }
+        }
+
+        private static string ReadResource(string name)
+        {
+            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+            {
+                if (stream == null)
+                {
+                    return string.Empty;
+                }
+                using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
+                {
+                    return reader.ReadToEnd();
+                }
+            }
+        }
+
+        private static string BuildWebHtml()
+        {
+            string html = ReadResource("PhoneInput.web.index.html");
+            string css = ReadResource("PhoneInput.web.app.css");
+            string js = ReadResource("PhoneInput.corners.js") + "\n" + ReadResource("PhoneInput.web.app.js");
+            return html.Replace("/*__CSS__*/", css).Replace("/*__JS__*/", js);
+        }
+
+        private void OnWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string json = e.WebMessageAsJson;
+            string action = ExtractJsonString(json, "action");
+            if (action == null)
+            {
+                return;
+            }
+
+            switch (action)
+            {
+                case "ready":
+                    PushState();
+                    break;
+                case "drag":
+                    BeginWindowDrag();
+                    break;
+                case "minimize":
+                    HideToTray();
+                    break;
+                case "close":
+                    Close();
+                    break;
+                case "copy":
+                    CopyLink();
+                    break;
+                case "refresh":
+                    RefreshQr();
+                    break;
+                case "switch":
+                    SwitchNetworkByAddress(ExtractJsonString(json, "address"));
+                    break;
+            }
+        }
+
+        private static string ExtractJsonString(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json))
+            {
+                return null;
+            }
+            string marker = "\"" + key + "\":\"";
+            int start = json.IndexOf(marker, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                return null;
+            }
+            start += marker.Length;
+            StringBuilder sb = new StringBuilder();
+            for (int i = start; i < json.Length; i++)
+            {
+                char c = json[i];
+                if (c == '"')
+                {
+                    break;
+                }
+                if (c == '\\' && i + 1 < json.Length)
+                {
+                    i++;
+                    char n = json[i];
+                    switch (n)
+                    {
+                        case 'n': sb.Append('\n'); break;
+                        case 'r': sb.Append('\r'); break;
+                        case 't': sb.Append('\t'); break;
+                        case '\\': sb.Append('\\'); break;
+                        case '"': sb.Append('"'); break;
+                        case '/': sb.Append('/'); break;
+                        case 'u':
+                            if (i + 4 < json.Length)
+                            {
+                                int code;
+                                if (int.TryParse(json.Substring(i + 1, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out code))
+                                {
+                                    sb.Append((char)code);
+                                }
+                                i += 4;
+                            }
+                            break;
+                        default: sb.Append(n); break;
+                    }
+                }
+                else
+                {
+                    sb.Append(c);
+                }
+            }
+            return sb.ToString();
+        }
+
+        private void BeginWindowDrag()
+        {
+            if (!Visible)
+            {
+                return;
+            }
+            NativeMethods.ReleaseCapture();
+            NativeMethods.SendMessage(Handle, NativeMethods.WM_NCLBUTTONDOWN, new IntPtr(NativeMethods.HTCAPTION), IntPtr.Zero);
+        }
+
+        private void PushState()
+        {
+            if (!_webReady || _webView == null || _webView.IsDisposed || _webView.CoreWebView2 == null)
+            {
+                return;
+            }
+            try
+            {
+                _webView.CoreWebView2.PostWebMessageAsJson(BuildStateJson());
+            }
+            catch (Exception) { }
+        }
+
+        private static string JsonString(string value)
+        {
+            if (value == null)
+            {
+                return "null";
+            }
+            StringBuilder sb = new StringBuilder(value.Length + 2);
+            sb.Append('"');
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                switch (c)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    case '\b': sb.Append("\\b"); break;
+                    case '\f': sb.Append("\\f"); break;
+                    default:
+                        if (c < 0x20 || c == '\u2028' || c == '\u2029')
+                        {
+                            sb.Append("\\u");
+                            sb.Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                        }
+                        else
+                        {
+                            sb.Append(c);
+                        }
+                        break;
+                }
+            }
+            sb.Append('"');
+            return sb.ToString();
+        }
+
+        private string BuildStateJson()
+        {
+            bool hasNetwork = _currentNetwork != null;
+            string address = (_url != null && hasNetwork)
+                ? _currentNetwork.Address + ":" + _port.ToString(CultureInfo.InvariantCulture)
+                : string.Empty;
+
+            StringBuilder sb = new StringBuilder(1024);
+            sb.Append('{');
+            sb.Append("\"type\":\"state\",");
+            sb.Append("\"serviceError\":").Append(JsonString(_serviceError)).Append(',');
+            sb.Append("\"starting\":").Append(_starting ? "true" : "false").Append(',');
+            sb.Append("\"serviceReady\":").Append(_serviceReady ? "true" : "false").Append(',');
+            sb.Append("\"hasNetwork\":").Append(hasNetwork ? "true" : "false").Append(',');
+            sb.Append("\"port\":").Append(_port.ToString(CultureInfo.InvariantCulture)).Append(',');
+            sb.Append("\"url\":").Append(JsonString(_url)).Append(',');
+            sb.Append("\"address\":").Append(JsonString(address)).Append(',');
+            sb.Append("\"qr\":").Append(JsonString(_qrDataUrl)).Append(',');
+            sb.Append("\"sentTotal\":").Append(_sentTotal.ToString(CultureInfo.InvariantCulture)).Append(',');
+            sb.Append("\"networkLabel\":").Append(JsonString(hasNetwork ? _currentNetwork.Label : string.Empty)).Append(',');
+            sb.Append("\"canSwitch\":").Append((_networks != null && _networks.Count > 1) ? "true" : "false").Append(',');
+
+            sb.Append("\"networks\":[");
+            for (int i = 0; i < _networks.Count; i++)
+            {
+                NetworkOption option = _networks[i];
+                if (i > 0) sb.Append(',');
+                bool current = _currentNetwork != null && option.Address == _currentNetwork.Address;
+                sb.Append("{\"label\":").Append(JsonString(option.Label));
+                sb.Append(",\"address\":").Append(JsonString(option.Address));
+                sb.Append(",\"current\":").Append(current ? "true" : "false").Append('}');
+            }
+            sb.Append("],");
+
+            sb.Append("\"recent\":[");
+            for (int i = 0; i < _recent.Count; i++)
+            {
+                RecentItem item = _recent[i];
+                if (i > 0) sb.Append(',');
+                sb.Append("{\"time\":").Append(JsonString(item.Time.ToString("HH:mm", CultureInfo.InvariantCulture)));
+                sb.Append(",\"preview\":").Append(JsonString(item.Preview));
+                sb.Append(",\"length\":").Append(item.Length.ToString(CultureInfo.InvariantCulture)).Append('}');
+            }
+            sb.Append("]}");
+            return sb.ToString();
+        }
+
+        // ---------------------------------------------------------------------
+        // Service + state
+        // ---------------------------------------------------------------------
+
+        private void StartService()
+        {
+            _starting = false;
+            _serviceError = null;
+            RefreshNetworkList();
+            _token = NewToken();
+            TryStartServer();
+            UpdateLink();
+            PushState();
+        }
+
+        private void TryStartServer()
+        {
+            if (_serviceReady || _server != null)
+            {
+                return;
+            }
+
+            try
+            {
+                _server = new LocalHttpServer(LocalHttpServer.DefaultPort, delegate { return _token; }, HandleIncomingText);
+                _port = _server.Port;
+                _serviceReady = true;
+                _serviceError = null;
+            }
+            catch (Exception ex)
+            {
+                _serviceReady = false;
+                _serviceError = "本地服务启动失败：" + ex.Message;
+            }
+        }
+
+        private void RefreshNetworkList()
+        {
+            List<NetworkOption> found = NetworkHelper.GetCandidates();
+            NetworkOption selected = null;
+
+            if (_currentNetwork != null)
+            {
+                for (int i = 0; i < found.Count; i++)
+                {
+                    if (found[i].Address == _currentNetwork.Address)
+                    {
+                        selected = found[i];
+                        break;
+                    }
+                }
+            }
+
+            if (selected == null && found.Count > 0)
+            {
+                selected = found[0];
+            }
+
+            _networks = found;
+            _currentNetwork = selected;
+        }
+
+        private void UpdateLink()
+        {
+            _qrDataUrl = null;
+            _url = null;
+
+            if (!_serviceReady || _currentNetwork == null)
+            {
+                UpdateBallStatus();
+                PushState();
+                return;
+            }
+
+            string url = "http://" + _currentNetwork.Address + ":" + _port.ToString(CultureInfo.InvariantCulture) + "/?t=" + _token;
+            try
+            {
+                using (QRCodeGenerator generator = new QRCodeGenerator())
+                using (QRCodeData data = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M))
+                using (QRCode code = new QRCode(data))
+                {
+                    int pixelsPerModule = Math.Max(2, (int)Math.Ceiling(416f / data.ModuleMatrix.Count));
+                    using (Bitmap bitmap = code.GetGraphic(pixelsPerModule, Theme.QrDark, Theme.QrLight, true))
+                    using (MemoryStream stream = new MemoryStream())
+                    {
+                        bitmap.Save(stream, ImageFormat.Png);
+                        _qrDataUrl = "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
+                    }
+                }
+                _url = url;
+            }
+            catch (Exception ex)
+            {
+                _qrDataUrl = null;
+                _url = null;
+                NotifyUser("二维码生成失败：" + ex.Message, true);
+            }
+            UpdateBallStatus();
+            PushState();
+        }
+
+        private SendResult HandleIncomingText(string text)
+        {
+            string invalid = TextInjector.Validate(text);
+            if (invalid != null)
+            {
+                return SendResult.Failure(400, invalid);
+            }
+
+            if (Interlocked.CompareExchange(ref _sending, 1, 0) != 0)
+            {
+                return SendResult.Failure(409, "上一条内容还在输入中，请稍等一下再发送。");
+            }
+
+            try
+            {
+                InjectResult injected = TextInjector.Type(text);
+                if (!injected.Ok)
+                {
+                    return SendResult.Failure(422, injected.Error);
+                }
+
+                DateTime time = DateTime.Now;
+                string preview = TextInjector.Preview(text);
+                int length = text.Length;
+                PostToUi(delegate
+                {
+                    _recent.Insert(0, new RecentItem { Time = time, Preview = preview, Length = length });
+                    if (_recent.Count > 5)
+                    {
+                        _recent.RemoveAt(5);
+                    }
+                    _sentTotal++;
+                    PushState();
+                });
+                return SendResult.Success();
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _sending, 0);
+            }
+        }
+
+        private void PostToUi(Action action)
+        {
+            if (IsDisposed || Disposing || !IsHandleCreated)
+            {
+                return;
+            }
+            try
+            {
+                BeginInvoke(action);
+            }
+            catch (InvalidOperationException) { }
+        }
+
+        private static string NewToken()
+        {
+            byte[] bytes = new byte[16];
+            using (RNGCryptoServiceProvider rng = new RNGCryptoServiceProvider())
+            {
+                rng.GetBytes(bytes);
+            }
+            return Convert.ToBase64String(bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        }
+
+        // ---------------------------------------------------------------------
+        // Actions
+        // ---------------------------------------------------------------------
+
+        private void CopyLink()
+        {
+            if (string.IsNullOrEmpty(_url))
+            {
+                NotifyUser(_serviceReady ? "还没有可复制的链接" : "服务尚未就绪", true);
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(_url);
+                NotifyUser("已复制完整扫码链接", false);
+            }
+            catch (Exception)
+            {
+                try
+                {
+                    Thread.Sleep(60);
+                    Clipboard.SetText(_url);
+                    NotifyUser("已复制完整扫码链接", false);
+                }
+                catch (Exception)
+                {
+                    NotifyUser("复制失败，请再试一次", true);
+                }
+            }
+        }
+
+        private void RefreshQr()
+        {
+            if (!_serviceReady)
+            {
+                TryStartServer();
+            }
+
+            RefreshNetworkList();
+            _token = NewToken();
+            UpdateLink();
+
+            if (!_serviceReady)
+            {
+                NotifyUser(_serviceError ?? "服务启动失败，请重试", true);
+                return;
+            }
+            if (_currentNetwork == null)
+            {
+                NotifyUser("没有找到可用的局域网连接", true);
+                return;
+            }
+            NotifyUser("二维码已更新，旧链接已失效", false);
+        }
+
+        private void SwitchNetworkByAddress(string address)
+        {
+            if (string.IsNullOrEmpty(address) || _networks == null)
+            {
+                return;
+            }
+            for (int i = 0; i < _networks.Count; i++)
+            {
+                if (_networks[i].Address == address)
+                {
+                    SwitchNetwork(_networks[i]);
+                    return;
+                }
+            }
+        }
+
+        private void SwitchNetwork(NetworkOption option)
+        {
+            _currentNetwork = option;
+            UpdateLink();
+            NotifyUser("已切换到 " + option.Address, false);
+        }
+
+        private void HideToTray()
+        {
+            if (!Visible)
+            {
+                return;
+            }
+
+            Cursor = Cursors.Default;
+            Hide();
+            ShowInTaskbar = false;
+
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                try
+                {
+                    _trayIcon.ShowBalloonTip(2600, "轻打还在后台运行",
+                        "手机扫码发送不受影响。单击托盘图标可重新打开窗口。", ToolTipIcon.None);
+                }
+                catch (Exception) { }
+            }
+        }
+
+        private void RestoreFromTray()
+        {
+            if (!Visible)
+            {
+                ShowInTaskbar = true;
+                Show();
+            }
+            if (WindowState == FormWindowState.Minimized)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+
+            Rectangle workArea = Screen.FromRectangle(Bounds).WorkingArea;
+            int x = Math.Max(workArea.Left, Math.Min(Left, workArea.Right - Width));
+            int y = Math.Max(workArea.Top, Math.Min(Top, workArea.Bottom - Height));
+            Location = new Point(x, y);
+
+            Activate();
+            try { NativeMethods.SetForegroundWindow(Handle); } catch (Exception) { }
+            if (_webView != null && !_webView.IsDisposed)
+            {
+                try { _webView.Focus(); } catch (Exception) { }
+            }
+        }
+
+        private ContextMenuStrip BuildTrayMenu()
+        {
+            ContextMenuStrip menu = CreateStyledMenu();
+
+            ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻打");
+            openItem.Font = _fMenuBold;
+            openItem.Click += delegate { RestoreFromTray(); };
+
+            ToolStripMenuItem copyItem = new ToolStripMenuItem("复制扫码链接");
+            copyItem.Click += delegate { CopyLink(); };
+
+            ToolStripMenuItem refreshItem = new ToolStripMenuItem("刷新二维码");
+            refreshItem.Click += delegate { RefreshQr(); };
+
+            ToolStripMenuItem ballItem = new ToolStripMenuItem("显示悬浮球");
+            ballItem.Click += delegate
+            {
+                EnsureBall();
+                if (_ball != null)
+                {
+                    _ball.Show();
+                    _ball.Activate();
+                }
+            };
+
+            ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻打");
+            exitItem.Click += delegate { Close(); };
+
+            menu.Items.Add(openItem);
+            menu.Items.Add(copyItem);
+            menu.Items.Add(refreshItem);
+            menu.Items.Add(BuildAppearanceMenu());
+            menu.Items.Add(ballItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(exitItem);
+
+            menu.Opening += delegate
+            {
+                copyItem.Enabled = !string.IsNullOrEmpty(_url);
+                ballItem.Visible = _ball == null || !_ball.Visible;
+            };
+
+            return menu;
+        }
+
+        private void EnsureBall()
+        {
+            if (_ball != null && !_ball.IsDisposed)
+            {
+                return;
+            }
+
+            _ball = new FloatingBallForm(RestoreFromTray, _catEnabled);
+            _ball.PopupMenu = BuildBallMenu();
+
+            int gap = (int)Math.Round(14f * _scale);
+            Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
+            int x = Right + gap;
+            if (x + _ball.Width > area.Right)
+            {
+                x = Left - _ball.Width - gap;
+            }
+            if (x < area.Left)
+            {
+                x = area.Right - _ball.Width;
+            }
+            int y = Top + (int)Math.Round(22f * _scale);
+            if (y + _ball.Height > area.Bottom)
+            {
+                y = area.Bottom - _ball.Height;
+            }
+            if (y < area.Top)
+            {
+                y = area.Top;
+            }
+            _ball.Location = new Point(x, y);
+            _ball.Show();
+            UpdateBallStatus();
+        }
+
+        private ToolStripMenuItem BuildAppearanceMenu()
+        {
+            ToolStripMenuItem appearance = new ToolStripMenuItem("悬浮球外观");
+            ContextMenuStrip choices = CreateStyledMenu();
+            choices.ShowCheckMargin = true;
+            ToolStripMenuItem glass = new ToolStripMenuItem("玻璃球");
+            ToolStripMenuItem cat = new ToolStripMenuItem("小猫");
+            glass.Click += delegate { SetAppearance(false); };
+            cat.Click += delegate { SetAppearance(true); };
+            choices.Items.Add(glass);
+            choices.Items.Add(cat);
+            choices.Opening += delegate
+            {
+                glass.Checked = !_catEnabled;
+                cat.Checked = _catEnabled;
+            };
+            appearance.DropDown = choices;
+            return appearance;
+        }
+
+        private void SetAppearance(bool cat)
+        {
+            if (_catEnabled == cat) return;
+            _catEnabled = cat;
+            _ball.SetAppearance(cat);
+            try
+            {
+                if (cat)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(CatPreference));
+                    File.WriteAllText(CatPreference, string.Empty);
+                }
+                else if (File.Exists(CatPreference)) File.Delete(CatPreference);
+            }
+            catch (IOException) { NotifyUser("外观已切换，无法保存偏好", true); }
+            catch (UnauthorizedAccessException) { NotifyUser("外观已切换，无法保存偏好", true); }
+        }
+
+        private ContextMenuStrip BuildBallMenu()
+        {
+            ContextMenuStrip menu = CreateStyledMenu();
+
+            ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻打");
+            openItem.Font = _fMenuBold;
+            openItem.Click += delegate { RestoreFromTray(); };
+
+            ToolStripMenuItem copyItem = new ToolStripMenuItem("复制扫码链接");
+            copyItem.Click += delegate { CopyLink(); };
+
+            ToolStripMenuItem refreshItem = new ToolStripMenuItem("刷新二维码");
+            refreshItem.Click += delegate { RefreshQr(); };
+
+            ToolStripMenuItem hideItem = new ToolStripMenuItem("隐藏悬浮球");
+            hideItem.Click += delegate
+            {
+                if (_ball != null)
+                {
+                    _ball.Hide();
+                }
+            };
+
+            ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻打");
+            exitItem.Click += delegate { Close(); };
+
+            menu.Items.Add(openItem);
+            menu.Items.Add(copyItem);
+            menu.Items.Add(refreshItem);
+            menu.Items.Add(BuildAppearanceMenu());
+            menu.Items.Add(hideItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(exitItem);
+
+            menu.Opening += delegate
+            {
+                copyItem.Enabled = !string.IsNullOrEmpty(_url);
+            };
+
+            return menu;
+        }
+
+        private void UpdateBallStatus()
+        {
+            if (_ball == null || _ball.IsDisposed)
+            {
+                return;
+            }
+            int status = _starting ? 0 : (_qrDataUrl != null ? 1 : 2);
+            _ball.SetStatus(status);
+        }
+
+        private void NotifyUser(string message, bool error)
+        {
+            if (_webReady && _webView != null && !_webView.IsDisposed && _webView.CoreWebView2 != null)
+            {
+                try
+                {
+                    _webView.CoreWebView2.PostWebMessageAsJson(
+                        "{\"type\":\"toast\",\"message\":" + JsonString(message) +
+                        ",\"error\":" + (error ? "true" : "false") + "}");
+                }
+                catch (Exception) { }
+            }
+
+            if (!Visible && _trayIcon != null)
+            {
+                try
+                {
+                    _trayIcon.ShowBalloonTip(1800, "轻打", message, ToolTipIcon.None);
+                }
+                catch (Exception) { }
+            }
+        }
+
+        private ContextMenuStrip CreateStyledMenu()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Font = _fMenu;
+            menu.BackColor = Theme.MenuSurface;
+            menu.ForeColor = Theme.TextPrimary;
+            menu.Renderer = new AppMenuRenderer();
+            menu.ShowImageMargin = false;
+            menu.ShowCheckMargin = false;
+            menu.Padding = new Padding(6);
+            menu.HandleCreated += delegate { NativeMethods.RoundWindow(menu.Handle); };
+            menu.ItemAdded += delegate(object sender, ToolStripItemEventArgs e)
+            {
+                if (e.Item is ToolStripMenuItem) e.Item.Padding = new Padding(6, 5, 6, 5);
+            };
+            menu.DropShadowEnabled = true;
+            return menu;
+        }
+
+        // ---------------------------------------------------------------------
+        // Window + lifecycle
+        // ---------------------------------------------------------------------
+
+        private Size WindowSize(Rectangle area)
+        {
+            return new Size(Math.Min(area.Width, (int)Math.Round(LogicalWidth * _scale)),
+                Math.Min(area.Height, (int)Math.Round(LogicalHeight * _scale)));
+        }
+
+        private static string PickUIFamily()
+        {
+            string[] preferred = new string[] { "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "Noto Sans SC" };
+            try
+            {
+                using (System.Drawing.Text.InstalledFontCollection installed = new System.Drawing.Text.InstalledFontCollection())
+                {
+                    for (int p = 0; p < preferred.Length; p++)
+                    {
+                        for (int i = 0; i < installed.Families.Length; i++)
+                        {
+                            if (string.Equals(installed.Families[i].Name, preferred[p], StringComparison.OrdinalIgnoreCase))
+                            {
+                                return preferred[p];
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+            return "Segoe UI";
+        }
+
+        private void Cleanup()
+        {
+            if (_cleaned)
+            {
+                return;
+            }
+            _cleaned = true;
+            _webReady = false;
+            if (_rim != null)
+            {
+                _rim.Dispose();
+                _rim = null;
+            }
+
+            if (_server != null)
+            {
+                try { _server.Dispose(); } catch (Exception) { }
+                _server = null;
+            }
+            if (_trayIcon != null)
+            {
+                try { _trayIcon.Visible = false; } catch (Exception) { }
+                try { _trayIcon.Dispose(); } catch (Exception) { }
+            }
+            if (_trayMenu != null)
+            {
+                try { _trayMenu.Dispose(); } catch (Exception) { }
+            }
+            if (_ball != null)
+            {
+                try { _ball.Close(); } catch (Exception) { }
+                try { _ball.Dispose(); } catch (Exception) { }
+                _ball = null;
+            }
+            if (_fMenu != null)
+            {
+                try { _fMenu.Dispose(); } catch (Exception) { }
+            }
+            if (_fMenuBold != null)
+            {
+                try { _fMenuBold.Dispose(); } catch (Exception) { }
+            }
+            if (_trayIconImage != null)
+            {
+                try { _trayIconImage.Dispose(); } catch (Exception) { }
+            }
+            if (_formIcon != null)
+            {
+                try { _formIcon.Dispose(); } catch (Exception) { }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // Native menu styling
+        // ---------------------------------------------------------------------
+
+        private sealed class AppColorTable : ProfessionalColorTable
+        {
+            public override Color ToolStripDropDownBackground { get { return Theme.MenuSurface; } }
+            public override Color MenuBorder { get { return Theme.StrokeStrong; } }
+            public override Color MenuItemBorder { get { return Theme.MenuHover; } }
+            public override Color MenuItemSelected { get { return Theme.MenuHover; } }
+            public override Color MenuItemSelectedGradientBegin { get { return Theme.MenuHover; } }
+            public override Color MenuItemSelectedGradientEnd { get { return Theme.MenuHover; } }
+            public override Color ImageMarginGradientBegin { get { return Theme.MenuSurface; } }
+            public override Color ImageMarginGradientMiddle { get { return Theme.MenuSurface; } }
+            public override Color ImageMarginGradientEnd { get { return Theme.MenuSurface; } }
+            public override Color SeparatorDark { get { return Theme.Stroke; } }
+            public override Color SeparatorLight { get { return Theme.MenuSurface; } }
+        }
+
+        private sealed class AppMenuRenderer : ToolStripProfessionalRenderer
+        {
+            public AppMenuRenderer() : base(new AppColorTable())
+            {
+                RoundedEdges = false;
+            }
+
+            protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+            {
+                if (!e.Item.Selected || !e.Item.Enabled)
+                {
+                    return;
+                }
+
+                Rectangle bounds = new Rectangle(2, 1, Math.Max(0, e.Item.Width - 4), Math.Max(0, e.Item.Height - 2));
+                using (GraphicsPath path = Ui.RoundRect(bounds, 8f))
+                using (SolidBrush brush = new SolidBrush(Theme.MenuHover))
+                {
+                    SmoothingMode previous = e.Graphics.SmoothingMode;
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    e.Graphics.FillPath(brush, path);
+                    e.Graphics.SmoothingMode = previous;
+                }
+            }
+
+            protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+            {
+                e.TextColor = e.Item.Enabled ? Theme.TextPrimary : Theme.TextTertiary;
+                base.OnRenderItemText(e);
+            }
+
+            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+            {
+                int y = e.Item.Height / 2;
+                using (Pen pen = new Pen(Theme.Stroke, 1f))
+                {
+                    e.Graphics.DrawLine(pen, 10, y, Math.Max(10, e.Item.Width - 10), y);
+                }
+            }
+        }
+    }
+}
