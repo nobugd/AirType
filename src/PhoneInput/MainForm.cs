@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -36,6 +37,7 @@ namespace PhoneInput
         private readonly Icon _trayIconImage;
         private readonly string _uiFamily;
         private readonly Font _fMenu;
+        private readonly Font _fMenuBold;
 
         private WebView2 _webView;
         private bool _webReady;
@@ -59,7 +61,7 @@ namespace PhoneInput
         private NetworkOption _currentNetwork;
         private LocalHttpServer _server;
         private string _qrDataUrl;
-        private string _token = string.Empty;
+        private volatile string _token = string.Empty;
         private string _url;
         private string _serviceError;
         private bool _serviceReady;
@@ -72,6 +74,9 @@ namespace PhoneInput
         private readonly List<RecentItem> _recent = new List<RecentItem>();
 
         private bool _cleaned;
+        private System.Windows.Forms.Timer _connectionTimer;
+        private bool _phoneConnected;
+        private bool _settingsPanelPending;
 
         private static FloatingBallMode LoadAppearancePreference()
         {
@@ -133,12 +138,17 @@ namespace PhoneInput
 
             _uiFamily = PickUIFamily();
             _fMenu = new Font(_uiFamily, 10.5f, FontStyle.Regular, GraphicsUnit.Point);
+            _fMenuBold = new Font(_uiFamily, 10.5f, FontStyle.Bold, GraphicsUnit.Point);
             AppMenuRenderer.AppleTheme = _appleTheme;
+
+            _connectionTimer = new System.Windows.Forms.Timer();
+            _connectionTimer.Interval = 2000;
+            _connectionTimer.Tick += OnConnectionTimerTick;
 
             _formIcon = AppIcon.CreateIcon(Math.Max(16, (int)Math.Round(32f * _scale)));
             Icon = _formIcon;
             _trayIconImage = AppIcon.CreateIcon(Math.Max(16, SystemInformation.SmallIconSize.Width));
-            _trayMenu = BuildTrayMenu();
+            _trayMenu = BuildActionMenu();
             _trayIcon = new NotifyIcon();
             _trayIcon.Icon = _trayIconImage;
             _trayIcon.Text = "轻语 AirType · 正在运行";
@@ -176,6 +186,10 @@ namespace PhoneInput
             _rim.Draw(this, _scale);
             EnsureBall();
             StartService();
+            if (_connectionTimer != null)
+            {
+                _connectionTimer.Start();
+            }
             InitializeWebViewAsync();
         }
 
@@ -342,28 +356,117 @@ namespace PhoneInput
                     SwitchNetworkByAddress(ExtractJsonString(json, "address"));
                     break;
                 case "theme":
-                    SetTheme(string.Equals(ExtractJsonString(json, "theme"), "apple", StringComparison.OrdinalIgnoreCase));
-                    break;
-                case "menu-close":
-                    CloseMainMenu();
-                    break;
-                case "menu":
-                    double fallbackX = ClientSize.Width / Math.Max(1f, _scale) - 56.0;
-                    double fallbackY = 46.0;
-                    double menuX = ExtractJsonNumber(json, "x", fallbackX);
-                    double menuY = ExtractJsonNumber(json, "y", fallbackY);
-                    // Let the WebView finish its mouse-up/capture release first; showing
-                    // the popup synchronously inside WebMessageReceived lets WebView2
-                    // steal mouse capture back, so outside clicks would not dismiss it.
-                    BeginInvoke(new Action(delegate
+                    string themeValue = ExtractJsonString(json, "theme");
+                    if (string.Equals(themeValue, "apple", StringComparison.OrdinalIgnoreCase))
                     {
-                        if (!IsDisposed && !Disposing)
-                        {
-                            ShowMainMenu(menuX, menuY);
-                        }
-                    }));
+                        SetTheme(true);
+                    }
+                    else if (string.Equals(themeValue, "aurora", StringComparison.OrdinalIgnoreCase))
+                    {
+                        SetTheme(false);
+                    }
+                    else
+                    {
+                        PushState();
+                    }
+                    break;
+                case "appearance":
+                    FloatingBallMode requestedMode;
+                    if (TryParseAppearance(ExtractJsonString(json, "id"), out requestedMode))
+                    {
+                        SetAppearance(requestedMode);
+                    }
+                    else
+                    {
+                        PushState();
+                    }
+                    break;
+                case "scale":
+                    double requestedScale = ExtractJsonNumber(json, "value", -1);
+                    if (requestedScale > 0)
+                    {
+                        SetBallScale((float)requestedScale);
+                    }
+                    else
+                    {
+                        PushState();
+                    }
+                    break;
+                case "close-behavior":
+                    bool toTrayValue;
+                    if (TryExtractJsonBool(json, "toTray", out toTrayValue))
+                    {
+                        SetCloseBehavior(toTrayValue);
+                    }
+                    else
+                    {
+                        PushState();
+                    }
+                    break;
+                case "ball-visible":
+                    bool visibleValue;
+                    if (TryExtractJsonBool(json, "visible", out visibleValue))
+                    {
+                        SetBallVisible(visibleValue);
+                    }
+                    else
+                    {
+                        PushState();
+                    }
                     break;
             }
+        }
+
+        private static bool IsJsonDelimiter(string json, int index)
+        {
+            if (index >= json.Length)
+            {
+                return true;
+            }
+            char c = json[index];
+            return c == ',' || c == '}' || c == ']' || c == '"' || char.IsWhiteSpace(c);
+        }
+
+        private static bool TryExtractJsonBool(string json, string key, out bool value)
+        {
+            value = false;
+            if (string.IsNullOrEmpty(json))
+            {
+                return false;
+            }
+            string marker = "\"" + key + "\":";
+            int start = json.IndexOf(marker, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                return false;
+            }
+            start += marker.Length;
+            while (start < json.Length && char.IsWhiteSpace(json[start]))
+            {
+                start++;
+            }
+            if (start < json.Length && json[start] == '"')
+            {
+                start++;
+            }
+            if (start + 4 <= json.Length && string.CompareOrdinal(json, start, "true", 0, 4) == 0 &&
+                IsJsonDelimiter(json, start + 4))
+            {
+                value = true;
+                return true;
+            }
+            if (start + 5 <= json.Length && string.CompareOrdinal(json, start, "false", 0, 5) == 0 &&
+                IsJsonDelimiter(json, start + 5))
+            {
+                value = false;
+                return true;
+            }
+            if (start < json.Length && IsJsonDelimiter(json, start + 1))
+            {
+                if (json[start] == '1') { value = true; return true; }
+                if (json[start] == '0') { value = false; return true; }
+            }
+            return false;
         }
 
         private static double ExtractJsonNumber(string json, string key, double fallback)
@@ -379,6 +482,14 @@ namespace PhoneInput
                 return fallback;
             }
             start += marker.Length;
+            while (start < json.Length && char.IsWhiteSpace(json[start]))
+            {
+                start++;
+            }
+            if (start >= json.Length)
+            {
+                return fallback;
+            }
             int end = start;
             while (end < json.Length)
             {
@@ -392,8 +503,12 @@ namespace PhoneInput
                     break;
                 }
             }
+            if (end == start || !IsJsonDelimiter(json, end))
+            {
+                return fallback;
+            }
             double value;
-            return end > start && double.TryParse(json.Substring(start, end - start),
+            return double.TryParse(json.Substring(start, end - start),
                 NumberStyles.Float, CultureInfo.InvariantCulture, out value)
                 ? value
                 : fallback;
@@ -466,6 +581,12 @@ namespace PhoneInput
 
         private void PushState()
         {
+            bool connected = IsPhoneConnected();
+            if (connected != _phoneConnected)
+            {
+                _phoneConnected = connected;
+                UpdateTrayTooltip();
+            }
             if (!_webReady || _webView == null || _webView.IsDisposed || _webView.CoreWebView2 == null)
             {
                 return;
@@ -475,6 +596,64 @@ namespace PhoneInput
                 _webView.CoreWebView2.PostWebMessageAsJson(BuildStateJson());
             }
             catch (Exception) { }
+            if (Visible)
+            {
+                TryFlushSettingsPanel();
+            }
+        }
+
+        private bool IsPhoneConnected()
+        {
+            if (!_serviceReady || _server == null)
+            {
+                return false;
+            }
+            long last = _server.LastClientActivityTimestamp;
+            if (last < 0)
+            {
+                return false;
+            }
+            long now = Stopwatch.GetTimestamp();
+            double seconds = (double)(now - last) / Stopwatch.Frequency;
+            return seconds <= 15.0;
+        }
+
+        private void OnConnectionTimerTick(object sender, EventArgs e)
+        {
+            bool connected = IsPhoneConnected();
+            if (connected == _phoneConnected)
+            {
+                return;
+            }
+            _phoneConnected = connected;
+            UpdateTrayTooltip();
+            PushState();
+        }
+
+        private void UpdateTrayTooltip()
+        {
+            if (_trayIcon == null)
+            {
+                return;
+            }
+            try
+            {
+                _trayIcon.Text = _phoneConnected ? "轻语 AirType · 手机已连接" : "轻语 AirType · 正在运行";
+            }
+            catch (Exception) { }
+        }
+
+        private void ResetClientActivity()
+        {
+            if (_server != null)
+            {
+                _server.ResetClientActivity();
+            }
+            if (_phoneConnected)
+            {
+                _phoneConnected = false;
+                UpdateTrayTooltip();
+            }
         }
 
         private static string JsonString(string value)
@@ -559,7 +738,19 @@ namespace PhoneInput
                 sb.Append(",\"text\":").Append(JsonString(item.Text));
                 sb.Append(",\"length\":").Append(item.Length.ToString(CultureInfo.InvariantCulture)).Append('}');
             }
-            sb.Append("]}");
+            sb.Append("],");
+            sb.Append("\"appearance\":").Append(JsonString(AppearanceId(_appearance))).Append(',');
+#if LITE
+            sb.Append("\"lite\":true,");
+#else
+            sb.Append("\"lite\":false,");
+#endif
+            sb.Append("\"ballScale\":").Append(CurrentBallScale().ToString("0.###", CultureInfo.InvariantCulture)).Append(',');
+            sb.Append("\"ballScaleMin\":0.80,\"ballScaleMax\":2.0,");
+            sb.Append("\"ballVisible\":").Append(IsBallVisible() ? "true" : "false").Append(',');
+            sb.Append("\"closeToTray\":").Append(_closeToTray ? "true" : "false").Append(',');
+            sb.Append("\"phoneConnected\":").Append(IsPhoneConnected() ? "true" : "false");
+            sb.Append('}');
             return sb.ToString();
         }
 
@@ -807,6 +998,7 @@ namespace PhoneInput
 
         private void RefreshQr()
         {
+            bool phoneWasConnected = IsPhoneConnected();
             if (!_serviceReady)
             {
                 TryStartServer();
@@ -814,6 +1006,7 @@ namespace PhoneInput
 
             RefreshNetworkList();
             _token = NewToken();
+            ResetClientActivity();
             UpdateLink();
 
             if (!_serviceReady)
@@ -826,7 +1019,7 @@ namespace PhoneInput
                 NotifyUser("没有找到可用的局域网连接", true);
                 return;
             }
-            NotifyUser("二维码已更新，旧链接已失效", false);
+            NotifyUser(phoneWasConnected ? "二维码已更新，手机需重新扫码" : "二维码已更新，旧链接已失效", false);
         }
 
         private void SwitchNetworkByAddress(string address)
@@ -848,12 +1041,14 @@ namespace PhoneInput
         private void SwitchNetwork(NetworkOption option)
         {
             _currentNetwork = option;
+            ResetClientActivity();
             UpdateLink();
             NotifyUser("已切换到 " + option.Address, false);
         }
 
         private void HideToTray()
         {
+            _settingsPanelPending = false;
             if (!Visible)
             {
                 return;
@@ -910,13 +1105,15 @@ namespace PhoneInput
             {
                 try { _webView.Focus(); } catch (Exception) { }
             }
+            PushState();
         }
 
-        private ContextMenuStrip BuildTrayMenu()
+        private ContextMenuStrip BuildActionMenu()
         {
             ContextMenuStrip menu = CreateStyledMenu();
 
             ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻语");
+            openItem.Font = _fMenuBold;
             openItem.Click += delegate { RestoreFromTray(); };
 
             ToolStripMenuItem copyItem = new ToolStripMenuItem("复制扫码链接");
@@ -925,16 +1122,8 @@ namespace PhoneInput
             ToolStripMenuItem refreshItem = new ToolStripMenuItem("刷新二维码");
             refreshItem.Click += delegate { RefreshQr(); };
 
-            ToolStripMenuItem ballItem = new ToolStripMenuItem("显示悬浮球");
-            ballItem.Click += delegate
-            {
-                EnsureBall();
-                if (_ball != null)
-                {
-                    _ball.Show();
-                    _ball.Activate();
-                }
-            };
+            ToolStripMenuItem ballItem = new ToolStripMenuItem("隐藏悬浮球");
+            ballItem.Click += delegate { SetBallVisible(!IsBallVisible()); };
 
             ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻语");
             exitItem.Tag = AppMenuRenderer.DangerTag;
@@ -944,21 +1133,26 @@ namespace PhoneInput
             menu.Items.Add(openItem);
             menu.Items.Add(copyItem);
             menu.Items.Add(refreshItem);
+            menu.Items.Add(new ToolStripSeparator());
+
             ToolStripMenuItem appearanceMenu = BuildAppearanceMenu();
             if (appearanceMenu != null)
             {
                 menu.Items.Add(appearanceMenu);
             }
             menu.Items.Add(BuildSizeMenu());
-            menu.Items.Add(BuildSettingsMenu());
+            ToolStripMenuItem settingsItem = new ToolStripMenuItem("偏好设置…");
+            settingsItem.Click += delegate { ShowSettingsPanel(); };
+            menu.Items.Add(settingsItem);
             menu.Items.Add(ballItem);
+
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(exitItem);
 
             menu.Opening += delegate
             {
                 copyItem.Enabled = !string.IsNullOrEmpty(_url);
-                ballItem.Visible = _ball == null || !_ball.Visible;
+                ballItem.Text = IsBallVisible() ? "隐藏悬浮球" : "显示悬浮球";
             };
 
             return menu;
@@ -973,7 +1167,7 @@ namespace PhoneInput
 
             _ball = new FloatingBallForm(RestoreFromTray, _appearance, _uiFamily);
             _ball.SetTheme(_appleTheme);
-            _ball.PopupMenu = BuildBallMenu();
+            _ball.PopupMenu = BuildActionMenu();
 
             int gap = (int)Math.Round(14f * _scale);
             Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
@@ -1010,9 +1204,9 @@ namespace PhoneInput
             choices.ShowCheckMargin = true;
             ToolStripMenuItem glass = new ToolStripMenuItem("玻璃球");
             ToolStripMenuItem cat = new ToolStripMenuItem("小猫头像");
-            ToolStripMenuItem petCat = new ToolStripMenuItem("趴趴猫 · 奶白（动态全身）");
-            ToolStripMenuItem goldCat = new ToolStripMenuItem("趴趴猫 · 金渐层（动态全身）");
-            ToolStripMenuItem lucky = new ToolStripMenuItem("Lucky · 灰蓝胸背带（动态全身）");
+            ToolStripMenuItem petCat = new ToolStripMenuItem("趴趴猫 · 奶白");
+            ToolStripMenuItem goldCat = new ToolStripMenuItem("趴趴猫 · 金渐层");
+            ToolStripMenuItem lucky = new ToolStripMenuItem("Lucky · 灰蓝胸背带");
             glass.Click += delegate { SetAppearance(FloatingBallMode.Glass); };
             cat.Click += delegate { SetAppearance(FloatingBallMode.CatHead); };
             petCat.Click += delegate { SetAppearance(FloatingBallMode.PetCat); };
@@ -1041,6 +1235,11 @@ namespace PhoneInput
             return _ball != null && !_ball.IsDisposed ? _ball.UserScale : BallScalePreference.Load();
         }
 
+        private bool IsBallVisible()
+        {
+            return _ball != null && !_ball.IsDisposed && _ball.Visible;
+        }
+
         private void SetBallScale(float scale)
         {
             scale = BallScalePreference.Clamp(scale);
@@ -1052,6 +1251,32 @@ namespace PhoneInput
             {
                 BallScalePreference.Save(scale);
             }
+            PushState();
+        }
+
+        private void SetBallVisible(bool visible)
+        {
+            if (visible)
+            {
+                if (!IsBallVisible())
+                {
+                    EnsureBall();
+                    if (_ball != null && !_ball.IsDisposed)
+                    {
+                        if (!_ball.Visible)
+                        {
+                            _ball.Show();
+                        }
+                        _ball.Activate();
+                    }
+                }
+            }
+            else if (IsBallVisible())
+            {
+                _ball.Hide();
+            }
+            UpdateBallStatus();
+            PushState();
         }
 
         private ToolStripMenuItem BuildSizeMenu()
@@ -1060,16 +1285,8 @@ namespace PhoneInput
             ContextMenuStrip choices = CreateStyledMenu();
             choices.ShowCheckMargin = true;
 
-            ToolStripMenuItem growItem = new ToolStripMenuItem("放大 10%");
-            growItem.Click += delegate { SetBallScale(CurrentBallScale() * 1.10f); };
-            ToolStripMenuItem shrinkItem = new ToolStripMenuItem("缩小 10%");
-            shrinkItem.Click += delegate { SetBallScale(CurrentBallScale() * 0.90f); };
-            choices.Items.Add(growItem);
-            choices.Items.Add(shrinkItem);
-            choices.Items.Add(new ToolStripSeparator());
-
             float[] presets = new float[] { 0.85f, 1.00f, 1.20f, 1.50f, 2.00f };
-            string[] labels = new string[] { "小（85%）", "标准（100%）", "默认（120%）", "大（150%）", "特大（200%）" };
+            string[] labels = new string[] { "小（85%）", "中（100%）", "大（120%，默认）", "特大（150%）", "超大（200%）" };
             ToolStripMenuItem[] presetItems = new ToolStripMenuItem[presets.Length];
             for (int i = 0; i < presets.Length; i++)
             {
@@ -1083,8 +1300,6 @@ namespace PhoneInput
             choices.Opening += delegate
             {
                 float current = CurrentBallScale();
-                growItem.Enabled = current < BallScalePreference.Max - 0.001f;
-                shrinkItem.Enabled = current > BallScalePreference.Min + 0.001f;
                 for (int i = 0; i < presetItems.Length; i++)
                 {
                     presetItems[i].Checked = Math.Abs(current - presets[i]) < 0.015f;
@@ -1094,78 +1309,94 @@ namespace PhoneInput
             return sizeMenu;
         }
 
-        private ToolStripMenuItem BuildSettingsMenu()
-        {
-            ToolStripMenuItem settings = new ToolStripMenuItem("设置");
-            ContextMenuStrip choices = CreateStyledMenu();
-            choices.ShowCheckMargin = true;
-            ToolStripMenuItem trayItem = new ToolStripMenuItem("关闭时最小化到托盘");
-            ToolStripMenuItem exitItem = new ToolStripMenuItem("关闭时退出程序");
-            trayItem.Click += delegate { SetCloseBehavior(true); };
-            exitItem.Click += delegate { SetCloseBehavior(false); };
-            choices.Items.Add(trayItem);
-            choices.Items.Add(exitItem);
-            choices.Opening += delegate
-            {
-                trayItem.Checked = _closeToTray;
-                exitItem.Checked = !_closeToTray;
-            };
-            settings.DropDown = choices;
-            return settings;
-        }
-
         private void SetCloseBehavior(bool toTray)
         {
-            if (_closeToTray == toTray) return;
-            _closeToTray = toTray;
-            try
+            if (_closeToTray != toTray)
             {
-                if (toTray)
+                _closeToTray = toTray;
+                try
                 {
-                    if (File.Exists(CloseExitPreference)) File.Delete(CloseExitPreference);
+                    if (toTray)
+                    {
+                        if (File.Exists(CloseExitPreference)) File.Delete(CloseExitPreference);
+                    }
+                    else
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(CloseExitPreference));
+                        File.WriteAllText(CloseExitPreference, string.Empty);
+                    }
                 }
-                else
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(CloseExitPreference));
-                    File.WriteAllText(CloseExitPreference, string.Empty);
-                }
+                catch (IOException) { NotifyUser("关闭行为已切换，但无法保存偏好", true); }
+                catch (UnauthorizedAccessException) { NotifyUser("关闭行为已切换，但无法保存偏好", true); }
             }
-            catch (IOException) { NotifyUser("关闭行为已切换，但无法保存偏好", true); }
-            catch (UnauthorizedAccessException) { NotifyUser("关闭行为已切换，但无法保存偏好", true); }
+            PushState();
         }
 
         private void SetTheme(bool appleTheme)
         {
-            if (_appleTheme == appleTheme) return;
-            _appleTheme = appleTheme;
-            AppMenuRenderer.AppleTheme = _appleTheme;
-            SyncMenuTheme(_trayMenu);
-            if (_ball != null && !_ball.IsDisposed)
+            if (_appleTheme != appleTheme)
             {
-                SyncMenuTheme(_ball.PopupMenu);
+                _appleTheme = appleTheme;
+                AppMenuRenderer.AppleTheme = _appleTheme;
+                SyncMenuTheme(_trayMenu);
+                if (_ball != null && !_ball.IsDisposed)
+                {
+                    SyncMenuTheme(_ball.PopupMenu);
+                }
+                Color bg = _appleTheme ? Color.FromArgb(245, 245, 247) : Theme.Backdrop;
+                BackColor = bg;
+                if (_webView != null && !_webView.IsDisposed)
+                {
+                    _webView.DefaultBackgroundColor = bg;
+                }
+                if (_rim != null && !_rim.IsDisposed)
+                {
+                    _rim.SetTheme(_appleTheme);
+                    _rim.Draw(this, _scale);
+                }
+                if (_ball != null && !_ball.IsDisposed)
+                {
+                    _ball.SetTheme(_appleTheme);
+                }
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(ThemePreference));
+                    File.WriteAllText(ThemePreference, _appleTheme ? "apple" : "aurora");
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
-            Color bg = _appleTheme ? Color.FromArgb(245, 245, 247) : Theme.Backdrop;
-            BackColor = bg;
-            if (_webView != null && !_webView.IsDisposed)
+            PushState();
+        }
+
+        private static string AppearanceId(FloatingBallMode mode)
+        {
+            switch (mode)
             {
-                _webView.DefaultBackgroundColor = bg;
+                case FloatingBallMode.CatHead: return "cat";
+                case FloatingBallMode.PetCat: return "petcat";
+                case FloatingBallMode.GoldCat: return "goldcat";
+                case FloatingBallMode.Lucky: return "lucky";
+                default: return "glass";
             }
-            if (_rim != null && !_rim.IsDisposed)
+        }
+
+        private static bool TryParseAppearance(string id, out FloatingBallMode mode)
+        {
+            mode = FloatingBallMode.Glass;
+            if (string.IsNullOrEmpty(id))
             {
-                _rim.SetTheme(_appleTheme);
-                _rim.Draw(this, _scale);
+                return false;
             }
-            if (_ball != null && !_ball.IsDisposed)
+            switch (id.Trim().ToLowerInvariant())
             {
-                _ball.SetTheme(_appleTheme);
+                case "glass": mode = FloatingBallMode.Glass; return true;
+                case "cat": mode = FloatingBallMode.CatHead; return true;
+                case "petcat": mode = FloatingBallMode.PetCat; return true;
+                case "goldcat": mode = FloatingBallMode.GoldCat; return true;
+                case "lucky": mode = FloatingBallMode.Lucky; return true;
+                default: return false;
             }
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(ThemePreference));
-                File.WriteAllText(ThemePreference, _appleTheme ? "apple" : "aurora");
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
         }
 
         private void SetAppearance(FloatingBallMode mode)
@@ -1173,170 +1404,79 @@ namespace PhoneInput
 #if LITE
             mode = FloatingBallMode.PetCat;
 #endif
-            if (_appearance == mode) return;
-            _appearance = mode;
-            if (_ball != null && !_ball.IsDisposed)
+            if (_appearance != mode)
             {
-                _ball.SetAppearance(mode);
-            }
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(AppearancePreference));
-                string val = mode == FloatingBallMode.Lucky ? "lucky"
-                    : (mode == FloatingBallMode.GoldCat ? "goldcat"
-                    : (mode == FloatingBallMode.PetCat ? "petcat"
-                    : (mode == FloatingBallMode.CatHead ? "cat" : "glass")));
-                File.WriteAllText(AppearancePreference, val);
-                if (mode == FloatingBallMode.CatHead)
-                {
-                    File.WriteAllText(CatPreference, string.Empty);
-                }
-                else if (File.Exists(CatPreference))
-                {
-                    File.Delete(CatPreference);
-                }
-            }
-            catch (IOException) { NotifyUser("外观已切换，无法保存偏好", true); }
-            catch (UnauthorizedAccessException) { NotifyUser("外观已切换，无法保存偏好", true); }
-        }
-
-        private ContextMenuStrip BuildBallMenu()
-        {
-            return BuildActionMenu(true);
-        }
-
-        private ContextMenuStrip BuildMainMenu()
-        {
-            return BuildActionMenu(false);
-        }
-
-        private ContextMenuStrip BuildActionMenu(bool forBall)
-        {
-            ContextMenuStrip menu = CreateStyledMenu();
-
-            if (forBall)
-            {
-                ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻语");
-                openItem.Click += delegate { RestoreFromTray(); };
-                menu.Items.Add(openItem);
-            }
-
-            ToolStripMenuItem copyItem = new ToolStripMenuItem("复制扫码链接");
-            copyItem.Click += delegate { CopyLink(); };
-
-            ToolStripMenuItem refreshItem = new ToolStripMenuItem("刷新二维码");
-            refreshItem.Click += delegate { RefreshQr(); };
-
-            ToolStripMenuItem ballItem = new ToolStripMenuItem("隐藏悬浮球");
-            ballItem.Click += delegate
-            {
+                _appearance = mode;
                 if (_ball != null && !_ball.IsDisposed)
                 {
-                    if (_ball.Visible)
-                    {
-                        _ball.Hide();
-                    }
-                    else
-                    {
-                        _ball.Show();
-                        _ball.Activate();
-                    }
+                    _ball.SetAppearance(mode);
                 }
-            };
-
-            ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻语");
-            exitItem.Tag = AppMenuRenderer.DangerTag;
-            exitItem.ForeColor = Theme.MenuDanger;
-            exitItem.Click += delegate { ExitApplication(); };
-
-            menu.Items.Add(copyItem);
-            menu.Items.Add(refreshItem);
-            ToolStripMenuItem appearanceMenu = BuildAppearanceMenu();
-            if (appearanceMenu != null)
-            {
-                menu.Items.Add(appearanceMenu);
-            }
-            menu.Items.Add(BuildSizeMenu());
-            menu.Items.Add(BuildSettingsMenu());
-            menu.Items.Add(ballItem);
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(exitItem);
-
-            menu.Opening += delegate
-            {
-                copyItem.Enabled = !string.IsNullOrEmpty(_url);
-                bool hasBall = _ball != null && !_ball.IsDisposed;
-                if (forBall)
-                {
-                    ballItem.Text = "隐藏悬浮球";
-                    ballItem.Visible = hasBall && _ball.Visible;
-                }
-                else
-                {
-                    ballItem.Visible = hasBall;
-                    ballItem.Text = hasBall && _ball.Visible ? "隐藏悬浮球" : "显示悬浮球";
-                }
-            };
-
-            return menu;
-        }
-
-        private ContextMenuStrip _mainMenu;
-
-        private void CloseMainMenu()
-        {
-            if (_mainMenu != null && !_mainMenu.IsDisposed)
-            {
-                GlassContextMenuStrip.CloseMenuTree(_mainMenu);
-            }
-            _mainMenu = null;
-        }
-
-        private void ShowMainMenu(double anchorXDip, double anchorYDip)
-        {
-            CloseMainMenu();
-            ContextMenuStrip menu = BuildMainMenu();
-            SyncMenuTheme(menu);
-            _mainMenu = menu;
-            menu.Closed += delegate
-            {
-                if (ReferenceEquals(_mainMenu, menu))
-                {
-                    _mainMenu = null;
-                }
-                NotifyMenuClosed();
-            };
-
-            int px = (int)Math.Round(anchorXDip * _scale);
-            int py = (int)Math.Round(anchorYDip * _scale);
-            Point anchor = PointToScreen(new Point(px, py));
-            Size preferred = menu.GetPreferredSize(Size.Empty);
-            int menuWidth = Math.Max(1, preferred.Width);
-            int menuHeight = Math.Max(1, preferred.Height);
-            Rectangle work = Screen.FromPoint(anchor).WorkingArea;
-
-            int left = anchor.X - menuWidth;
-            int top = anchor.Y;
-            left = Math.Max(work.Left + 8, Math.Min(left, work.Right - menuWidth - 8));
-            top = Math.Max(work.Top + 8, Math.Min(top, work.Bottom - menuHeight - 8));
-
-            try
-            {
-                NativeMethods.SetForegroundWindow(Handle);
-            }
-            catch (Exception) { }
-            menu.Show(this, PointToClient(new Point(left, top)));
-        }
-
-        private void NotifyMenuClosed()
-        {
-            if (_webReady && _webView != null && !_webView.IsDisposed && _webView.CoreWebView2 != null)
-            {
                 try
                 {
-                    _webView.CoreWebView2.PostWebMessageAsJson("{\"type\":\"menu-closed\"}");
+                    Directory.CreateDirectory(Path.GetDirectoryName(AppearancePreference));
+                    File.WriteAllText(AppearancePreference, AppearanceId(mode));
+                    if (mode == FloatingBallMode.CatHead)
+                    {
+                        File.WriteAllText(CatPreference, string.Empty);
+                    }
+                    else if (File.Exists(CatPreference))
+                    {
+                        File.Delete(CatPreference);
+                    }
                 }
-                catch (Exception) { }
+                catch (IOException) { NotifyUser("外观已切换，无法保存偏好", true); }
+                catch (UnauthorizedAccessException) { NotifyUser("外观已切换，无法保存偏好", true); }
+            }
+            PushState();
+        }
+
+        private void ShowSettingsPanel()
+        {
+            bool wasPending = _settingsPanelPending;
+            RestoreFromTray();
+            if (wasPending && !_settingsPanelPending)
+            {
+                // RestoreFromTray's PushState already flushed the pending open-panel message.
+                return;
+            }
+            if (TryPostSettingsPanel())
+            {
+                _settingsPanelPending = false;
+            }
+            else
+            {
+                _settingsPanelPending = true;
+            }
+        }
+
+        private bool TryFlushSettingsPanel()
+        {
+            if (!_settingsPanelPending)
+            {
+                return false;
+            }
+            if (!TryPostSettingsPanel())
+            {
+                return false;
+            }
+            _settingsPanelPending = false;
+            return true;
+        }
+
+        private bool TryPostSettingsPanel()
+        {
+            if (!Visible || !_webReady || _webView == null || _webView.IsDisposed || _webView.CoreWebView2 == null)
+            {
+                return false;
+            }
+            try
+            {
+                _webView.CoreWebView2.PostWebMessageAsJson("{\"type\":\"open-panel\",\"panel\":\"settings\"}");
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 
@@ -1446,6 +1586,13 @@ namespace PhoneInput
             }
             _cleaned = true;
             _webReady = false;
+            _settingsPanelPending = false;
+            if (_connectionTimer != null)
+            {
+                try { _connectionTimer.Stop(); } catch (Exception) { }
+                try { _connectionTimer.Dispose(); } catch (Exception) { }
+                _connectionTimer = null;
+            }
             if (_rim != null)
             {
                 _rim.Dispose();
@@ -1475,6 +1622,10 @@ namespace PhoneInput
             if (_fMenu != null)
             {
                 try { _fMenu.Dispose(); } catch (Exception) { }
+            }
+            if (_fMenuBold != null)
+            {
+                try { _fMenuBold.Dispose(); } catch (Exception) { }
             }
             if (_trayIconImage != null)
             {

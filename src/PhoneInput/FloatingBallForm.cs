@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -93,7 +94,20 @@ namespace PhoneInput
         private readonly Timer _hideTimer;
         private readonly Timer _animTimer;
         private readonly Timer _petTimer;
+        private readonly Timer _scaleTimer;
+        private readonly Timer _snapTimer;
+        private readonly Timer _foregroundRestoreTimer;
         private readonly Random _rng = new Random();
+        private IntPtr _previousForeground = IntPtr.Zero;
+        private float _visualScale = 1f;
+        private float _visualScaleVelocity;
+        private float _visualScaleTarget = 1f;
+        private DateTime _scaleTickAt;
+        private bool _snapActive;
+        private PointF _snapPosition;
+        private PointF _snapVelocity;
+        private Point _snapTarget;
+        private DateTime _snapTickAt;
         private DockStyle _edge;
         private float _tuckProgress;
         private float _animFrom;
@@ -105,6 +119,18 @@ namespace PhoneInput
         private bool _hover;
         private bool _pressed;
         private bool _dragging;
+        private bool _rightPressed;
+        private bool _rightDragging;
+        private bool _rightCloseOnly;
+        private bool _leftCloseOnly;
+        private bool _suppressRightOpen;
+        private DateTime _suppressRightOpenAt = DateTime.MinValue;
+        private bool _preservePreviousOnOpening;
+        private readonly List<IntPtr> _restoreMenuHandles = new List<IntPtr>();
+        private DateTime _menuClosedAt = DateTime.MinValue;
+        private Point _rightDownCursor;
+        private bool _menuOpen;
+        private ContextMenuStrip _popupMenu;
         private int _dragDirection;
         private DateTime _dragStartedAt = DateTime.UtcNow;
         private Point _dragStartCursor;
@@ -143,7 +169,462 @@ namespace PhoneInput
         private const double PeekHoldMs = 2300.0;
         private const double PeekOutMs = 360.0;
 
-        public ContextMenuStrip PopupMenu { get; set; }
+        public ContextMenuStrip PopupMenu
+        {
+            get { return _popupMenu; }
+            set
+            {
+                if (ReferenceEquals(_popupMenu, value))
+                {
+                    return;
+                }
+                ContextMenuStrip old = _popupMenu;
+                bool wasOpen = old != null && !old.IsDisposed && old.Visible;
+                if (wasOpen)
+                {
+                    try { GlassContextMenuStrip.CloseMenuTree(old); } catch (Exception) { }
+                }
+                if (old != null)
+                {
+                    old.Opening -= OnPopupMenuOpening;
+                    old.Closed -= OnPopupMenuClosed;
+                }
+                _menuOpen = false;
+                CancelForegroundRestore();
+                _popupMenu = value;
+                if (_popupMenu != null)
+                {
+                    _popupMenu.Opening += OnPopupMenuOpening;
+                    _popupMenu.Closed += OnPopupMenuClosed;
+                }
+                if (wasOpen)
+                {
+                    RestoreStateAfterMenu();
+                }
+            }
+        }
+
+        private bool IsMenuOpen
+        {
+            get
+            {
+                if (_menuOpen)
+                {
+                    return true;
+                }
+                ContextMenuStrip menu = _popupMenu;
+                return menu != null && !menu.IsDisposed && menu.Visible;
+            }
+        }
+
+        private void OnPopupMenuOpening(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            _menuOpen = true;
+            if (_foregroundRestoreTimer != null)
+            {
+                _foregroundRestoreTimer.Stop();
+            }
+            if (!_preservePreviousOnOpening)
+            {
+                _previousForeground = IntPtr.Zero;
+            }
+            _restoreMenuHandles.Clear();
+            CompleteSnap();
+            _hoverTimer.Stop();
+            _hideTimer.Stop();
+            _tip.Hide(this);
+            DismissBubble();
+            _peeking = false;
+            if (_tuckProgress > 0.001f)
+            {
+                AnimateTuck(false);
+            }
+            Render();
+        }
+
+        private void OnPopupMenuClosed(object sender, ToolStripDropDownClosedEventArgs e)
+        {
+            if (!_menuOpen)
+            {
+                return;
+            }
+            _menuOpen = false;
+            _menuClosedAt = DateTime.UtcNow;
+            if ((Control.MouseButtons & MouseButtons.Right) == MouseButtons.Right)
+            {
+                // A right-button press on the pet can make the native menu filter
+                // close the menu before our MouseDown/MouseUp pair arrives. Remember
+                // that so this same click is treated as toggle-close, not reopen.
+                _suppressRightOpen = true;
+                _suppressRightOpenAt = DateTime.UtcNow;
+            }
+            _restoreMenuHandles.Clear();
+            ToolStripDropDown source = sender as ToolStripDropDown;
+            if (source != null)
+            {
+                CollectMenuHandles(source, _restoreMenuHandles, 0);
+            }
+            if (_popupMenu != null && !_popupMenu.IsDisposed && _popupMenu.IsHandleCreated &&
+                !_restoreMenuHandles.Contains(_popupMenu.Handle))
+            {
+                _restoreMenuHandles.Add(_popupMenu.Handle);
+            }
+            RestoreStateAfterMenu();
+            ScheduleForegroundRestore();
+        }
+
+        private static void CollectMenuHandles(ToolStripDropDown menu, List<IntPtr> handles, int depth)
+        {
+            if (menu == null || menu.IsDisposed || depth > 3)
+            {
+                return;
+            }
+            if (menu.IsHandleCreated && !handles.Contains(menu.Handle))
+            {
+                handles.Add(menu.Handle);
+            }
+            for (int i = 0; i < menu.Items.Count; i++)
+            {
+                ToolStripDropDownItem dropDownItem = menu.Items[i] as ToolStripDropDownItem;
+                if (dropDownItem != null && dropDownItem.HasDropDownItems && dropDownItem.DropDown != null)
+                {
+                    CollectMenuHandles(dropDownItem.DropDown, handles, depth + 1);
+                }
+            }
+        }
+
+        private IntPtr FindOwnMainWindow()
+        {
+            uint pid = NativeMethods.GetCurrentProcessId();
+            IntPtr found = IntPtr.Zero;
+            try
+            {
+                NativeMethods.EnumWindows(delegate(IntPtr h, IntPtr l)
+                {
+                    if (h == Handle || !NativeMethods.IsWindowVisible(h))
+                    {
+                        return true;
+                    }
+                    uint windowPid;
+                    NativeMethods.GetWindowThreadProcessId(h, out windowPid);
+                    if (windowPid != pid)
+                    {
+                        return true;
+                    }
+                    int ex = NativeMethods.GetWindowLong(h, NativeMethods.GWL_EXSTYLE);
+                    if ((ex & NativeMethods.WS_EX_TOOLWINDOW) != 0)
+                    {
+                        return true;
+                    }
+                    if (_bubble != null && _bubble.OwnsWindow(h))
+                    {
+                        return true;
+                    }
+                    found = h;
+                    return false;
+                }, IntPtr.Zero);
+            }
+            catch (Exception) { }
+            return found;
+        }
+
+        private IntPtr CapturePreviousForeground()
+        {
+            IntPtr fg = NativeMethods.GetForegroundWindow();
+            if (fg == IntPtr.Zero)
+            {
+                return IntPtr.Zero;
+            }
+            // Pressing our no-activate pet while our own main window is foreground
+            // can hand GetForegroundWindow to the pet before MouseUp. Fall back to
+            // the app's main window (if visible) instead of losing the real owner.
+            if (fg == Handle || (_bubble != null && _bubble.OwnsWindow(fg)))
+            {
+                return FindOwnMainWindow();
+            }
+            if (_popupMenu != null && !_popupMenu.IsDisposed && _popupMenu.IsHandleCreated && fg == _popupMenu.Handle)
+            {
+                return FindOwnMainWindow();
+            }
+            Control control = Control.FromHandle(fg);
+            if (control is GlassContextMenuStrip)
+            {
+                return FindOwnMainWindow();
+            }
+            return fg;
+        }
+
+        private bool ShouldRestoreForeground(IntPtr current)
+        {
+            if (current == IntPtr.Zero || current == Handle)
+            {
+                return true;
+            }
+            if (_bubble != null && _bubble.OwnsWindow(current))
+            {
+                return true;
+            }
+            if (_popupMenu != null && !_popupMenu.IsDisposed && _popupMenu.IsHandleCreated && current == _popupMenu.Handle)
+            {
+                return true;
+            }
+            return _restoreMenuHandles.Contains(current);
+        }
+
+        private void CancelForegroundRestore()
+        {
+            if (_foregroundRestoreTimer != null)
+            {
+                _foregroundRestoreTimer.Stop();
+            }
+            _previousForeground = IntPtr.Zero;
+            if (_restoreMenuHandles != null)
+            {
+                _restoreMenuHandles.Clear();
+            }
+        }
+
+        private void ScheduleForegroundRestore()
+        {
+            if (_previousForeground == IntPtr.Zero || IsDisposed)
+            {
+                return;
+            }
+            _foregroundRestoreTimer.Stop();
+            _foregroundRestoreTimer.Start();
+        }
+
+        private void RestorePreviousForegroundIfNeeded()
+        {
+            IntPtr previous = _previousForeground;
+            _previousForeground = IntPtr.Zero;
+            IntPtr current = NativeMethods.GetForegroundWindow();
+            bool shouldRestore = previous != IntPtr.Zero && !IsDisposed &&
+                NativeMethods.IsWindow(previous) && ShouldRestoreForeground(current);
+            _restoreMenuHandles.Clear();
+            if (!shouldRestore)
+            {
+                return;
+            }
+            NativeMethods.ForceForegroundWindow(previous);
+        }
+
+        private void RestoreStateAfterMenu()
+        {
+            if (IsDisposed || !Visible)
+            {
+                return;
+            }
+            bool overPet = !IsDisposed && !IsMenuOpen && Bounds.Contains(Cursor.Position);
+            if (overPet)
+            {
+                if (!_hover)
+                {
+                    _hover = true;
+                    _petPhaseStart = DateTime.UtcNow;
+                }
+                _hideTimer.Stop();
+                if (_tuckProgress > 0.001f)
+                {
+                    AnimateTuck(false);
+                }
+                Render();
+                // Keep the hover pose, but don't re-arm the hint bubble timer here:
+                // otherwise closing the menu pops the help bubble while the cursor
+                // is still resting on the pet. A fresh MouseEnter (or new hover)
+                // re-arms it in OnMouseEnter.
+                _hoverTimer.Stop();
+            }
+            else
+            {
+                EndPetHover();
+                _hoverTimer.Stop();
+                Render();
+                ScheduleTuck();
+            }
+        }
+
+        private void ClosePopupMenu()
+        {
+            ContextMenuStrip menu = _popupMenu;
+            if (menu == null || menu.IsDisposed)
+            {
+                _menuOpen = false;
+                CancelForegroundRestore();
+                RestoreStateAfterMenu();
+                return;
+            }
+            if (menu.Visible)
+            {
+                GlassContextMenuStrip.CloseMenuTree(menu);
+            }
+            if (_menuOpen)
+            {
+                _menuOpen = false;
+                CancelForegroundRestore();
+                RestoreStateAfterMenu();
+            }
+        }
+
+        private void AbortMenuOpen()
+        {
+            ContextMenuStrip menu = _popupMenu;
+            _menuOpen = false;
+            _preservePreviousOnOpening = false;
+            CancelForegroundRestore();
+            if (menu != null && !menu.IsDisposed && menu.Visible)
+            {
+                try { GlassContextMenuStrip.CloseMenuTree(menu); } catch (Exception) { }
+            }
+            RestoreStateAfterMenu();
+        }
+
+        private void ShowPopupMenu()
+        {
+            ContextMenuStrip menu = _popupMenu;
+            if (menu == null || menu.IsDisposed || IsDisposed || !Visible || IsMenuOpen)
+            {
+                return;
+            }
+            CompleteSnap();
+            _hoverTimer.Stop();
+            _hideTimer.Stop();
+            _tip.Hide(this);
+            DismissBubble();
+            _peeking = false;
+            if (_tuckProgress > 0.001f)
+            {
+                AnimateTuck(false);
+            }
+
+            CancelForegroundRestore();
+            _previousForeground = CapturePreviousForeground();
+            Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
+            Size preferred = menu.GetPreferredSize(Size.Empty);
+            Rectangle target = PlacePopup(area, preferred);
+            GlassContextMenuStrip glass = menu as GlassContextMenuStrip;
+            if (glass != null && !glass.IsDisposed)
+            {
+                glass.OpenAnchor = Bounds;
+                glass.AvoidBounds = Bounds;
+            }
+            _preservePreviousOnOpening = true;
+            try
+            {
+                menu.Show(new Point(target.X, target.Y));
+            }
+            catch (Exception)
+            {
+                _preservePreviousOnOpening = false;
+                AbortMenuOpen();
+                return;
+            }
+            _preservePreviousOnOpening = false;
+            if (!menu.Visible || !_menuOpen)
+            {
+                AbortMenuOpen();
+                return;
+            }
+
+            Rectangle placed = PlacePopup(area, menu.Size);
+            if (glass != null && !glass.IsDisposed)
+            {
+                glass.SyncRestLocation(placed.Location);
+                glass.ActivateForKeyboard();
+            }
+            else
+            {
+                if (menu.Location != placed.Location)
+                {
+                    NativeMethods.MoveWindowTo(menu.Handle, placed.X, placed.Y);
+                }
+                NativeMethods.ForceForegroundWindow(menu.Handle);
+                NativeMethods.SetFocus(menu.Handle);
+            }
+        }
+
+        private Rectangle PlacePopup(Rectangle area, Size menuSize)
+        {
+            Rectangle pet = Bounds;
+            int dpiGap = (int)Math.Round(8f * _scale);
+            int edgePad = (int)Math.Round(4f * _scale);
+            int w = Math.Max(1, menuSize.Width);
+            int h = Math.Max(1, menuSize.Height);
+            int minX = area.Left + edgePad;
+            int maxX = area.Right - edgePad - w;
+            int minY = area.Top + edgePad;
+            int maxY = area.Bottom - edgePad - h;
+
+            // macOS Dock style: prefer the side of the pet with room, keep an 8 DIP
+            // gap, center on the perpendicular axis, then clamp to the monitor work area.
+            int x;
+            int y;
+            int rightX = pet.Right + dpiGap;
+            if (rightX <= maxX)
+            {
+                x = rightX;
+                y = ClampValue(pet.Top + (pet.Height - h) / 2, minY, maxY);
+                return new Rectangle(x, y, w, h);
+            }
+            int leftX = pet.Left - dpiGap - w;
+            if (leftX >= minX)
+            {
+                x = leftX;
+                y = ClampValue(pet.Top + (pet.Height - h) / 2, minY, maxY);
+                return new Rectangle(x, y, w, h);
+            }
+            int belowY = pet.Bottom + dpiGap;
+            if (belowY <= maxY)
+            {
+                x = ClampValue(pet.Left + (pet.Width - w) / 2, minX, maxX);
+                return new Rectangle(x, belowY, w, h);
+            }
+            int aboveY = pet.Top - dpiGap - h;
+            if (aboveY >= minY)
+            {
+                x = ClampValue(pet.Left + (pet.Width - w) / 2, minX, maxX);
+                return new Rectangle(x, aboveY, w, h);
+            }
+
+            // No side has full room (tiny work area): pick the roomiest side and
+            // clamp inside the work area.
+            int rightSpace = maxX - rightX;
+            int leftSpace = leftX - minX;
+            int belowSpace = maxY - belowY;
+            int aboveSpace = aboveY - minY;
+            if (rightSpace >= leftSpace && rightSpace >= belowSpace && rightSpace >= aboveSpace)
+            {
+                x = rightX;
+                y = pet.Top + (pet.Height - h) / 2;
+            }
+            else if (leftSpace >= belowSpace && leftSpace >= aboveSpace)
+            {
+                x = leftX;
+                y = pet.Top + (pet.Height - h) / 2;
+            }
+            else if (belowSpace >= aboveSpace)
+            {
+                x = pet.Left + (pet.Width - w) / 2;
+                y = belowY;
+            }
+            else
+            {
+                x = pet.Left + (pet.Width - w) / 2;
+                y = aboveY;
+            }
+            x = ClampValue(x, minX, maxX);
+            y = ClampValue(y, minY, maxY);
+            return new Rectangle(x, y, w, h);
+        }
+
+        private static int ClampValue(int value, int min, int max)
+        {
+            if (max < min)
+            {
+                return min;
+            }
+            return value < min ? min : (value > max ? max : value);
+        }
 
         public FloatingBallForm(Action openAction, FloatingBallMode mode, string fontFamily)
         {
@@ -178,12 +659,7 @@ namespace PhoneInput
             _hideTimer.Tick += delegate
             {
                 _hideTimer.Stop();
-                if (_edge == DockStyle.None || _hover || _pressed || !Visible) return;
-                if (PopupMenu != null && PopupMenu.Visible)
-                {
-                    _hideTimer.Start();
-                    return;
-                }
+                if (_edge == DockStyle.None || _hover || _pressed || !Visible || IsMenuOpen) return;
                 AnimateTuck(true);
             };
             _animTimer = new Timer { Interval = 16 };
@@ -207,6 +683,17 @@ namespace PhoneInput
             _petTimer = new Timer { Interval = 33 };
             _petTimer.Tick += OnPetTick;
 
+            _scaleTimer = new Timer { Interval = 15 };
+            _scaleTimer.Tick += OnScaleTick;
+            _snapTimer = new Timer { Interval = 15 };
+            _snapTimer.Tick += OnSnapTick;
+            _foregroundRestoreTimer = new Timer { Interval = 45 };
+            _foregroundRestoreTimer.Tick += delegate
+            {
+                _foregroundRestoreTimer.Stop();
+                RestorePreviousForegroundIfNeeded();
+            };
+
             _tip = new ToolTip();
             _tip.InitialDelay = 350;
             _tip.ShowAlways = true;
@@ -215,7 +702,7 @@ namespace PhoneInput
             _hoverTimer.Tick += delegate
             {
                 _hoverTimer.Stop();
-                if (_hover && Visible)
+                if (_hover && Visible && !IsMenuOpen)
                 {
                     ShowBubble("轻语 AirType · 单击打开，拖动移动，右键更多", false, 2400);
                 }
@@ -253,6 +740,7 @@ namespace PhoneInput
             {
                 return;
             }
+            CompleteSnap();
             Point center = new Point(Left + Width / 2, Top + Height / 2);
             _userScale = value;
             _peeking = false;
@@ -409,6 +897,7 @@ namespace PhoneInput
             mode = FloatingBallMode.PetCat;
 #endif
             if (_mode == mode) return;
+            CompleteSnap();
             Point center = new Point(Left + Width / 2, Top + Height / 2);
             _mode = mode;
             _peeking = false;
@@ -468,7 +957,7 @@ namespace PhoneInput
                 return;
             }
 
-            if (_edge != DockStyle.None && _tuckProgress >= 0.99f && !_hover && !_pressed)
+            if (_edge != DockStyle.None && _tuckProgress >= 0.99f && !_hover && !_pressed && !IsMenuOpen)
             {
                 DateTime now = DateTime.UtcNow;
                 if (!_peeking && now >= _nextPeekAt)
@@ -528,7 +1017,10 @@ namespace PhoneInput
             if (_tuckProgress > 0f) AnimateTuck(false);
             Render();
             _hoverTimer.Stop();
-            _hoverTimer.Start();
+            if (!IsMenuOpen)
+            {
+                _hoverTimer.Start();
+            }
         }
 
         protected override void OnMouseLeave(EventArgs e)
@@ -541,7 +1033,10 @@ namespace PhoneInput
             if (!_pressed)
             {
                 Render();
-                ScheduleTuck();
+                if (!IsMenuOpen)
+                {
+                    ScheduleTuck();
+                }
             }
         }
 
@@ -554,19 +1049,53 @@ namespace PhoneInput
             DismissBubble();
             if (e.Button == MouseButtons.Right)
             {
-                EndPetHover();
-                Render();
-                ScheduleTuck();
-                if (PopupMenu != null)
+                // Open on MouseUp so the menu never fights the click that summoned it.
+                // If a menu was already open (or native auto-close just consumed this
+                // press), this click is a toggle-close and must not reopen on release.
+                CompleteSnap();
+                bool suppressRightOpen = _suppressRightOpen &&
+                    (DateTime.UtcNow - _suppressRightOpenAt).TotalMilliseconds < 400.0;
+                bool rightMenuWasOpen = IsMenuOpen;
+                if (rightMenuWasOpen)
                 {
-                    PopupMenu.Show(this, new Point(e.X - 8, e.Y + 6));
+                    ClosePopupMenu();
+                    _hoverTimer.Stop();
                 }
+                _rightCloseOnly = rightMenuWasOpen || suppressRightOpen;
+                _suppressRightOpen = false;
+                _rightPressed = true;
+                _rightDragging = false;
+                _rightDownCursor = Cursor.Position;
                 return;
             }
             if (e.Button != MouseButtons.Left)
             {
                 return;
             }
+            bool leftMenuWasOpen = IsMenuOpen;
+            _leftCloseOnly = leftMenuWasOpen ||
+                (DateTime.UtcNow - _menuClosedAt).TotalMilliseconds < 250.0;
+            if (leftMenuWasOpen)
+            {
+                ClosePopupMenu();
+                _hoverTimer.Stop();
+                _hideTimer.Stop();
+            }
+            if (_leftCloseOnly)
+            {
+                // A click that dismisses the open menu must not also drag or open
+                // the main window; the next click starts a fresh interaction.
+                _hoverTimer.Stop();
+                _hideTimer.Stop();
+                _pressed = false;
+                _dragging = false;
+                if (Capture)
+                {
+                    Capture = false;
+                }
+                return;
+            }
+            CompleteSnap();
             _animTimer.Stop();
             _tuckProgress = 0f;
             _peeking = false;
@@ -577,6 +1106,7 @@ namespace PhoneInput
             _dragStartCursor = Cursor.Position;
             _dragStartLocation = Location;
             Capture = true;
+            UpdateVisualScaleTarget();
             Render();
         }
 
@@ -591,6 +1121,14 @@ namespace PhoneInput
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (_rightPressed)
+            {
+                Point rightCursor = Cursor.Position;
+                if (Math.Abs(rightCursor.X - _rightDownCursor.X) > 4 || Math.Abs(rightCursor.Y - _rightDownCursor.Y) > 4)
+                {
+                    _rightDragging = true;
+                }
+            }
             if (!_pressed) return;
             Point cursor = Cursor.Position;
             int dx = cursor.X - _dragStartCursor.X;
@@ -600,6 +1138,7 @@ namespace PhoneInput
                 _dragging = true;
                 _dragStartedAt = DateTime.UtcNow;
                 _dragDirection = dx >= 0 ? 1 : -1;
+                UpdateVisualScaleTarget();
             }
             if (_dragging && Math.Abs(dx) > 3)
             {
@@ -628,8 +1167,44 @@ namespace PhoneInput
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            if (e.Button == MouseButtons.Right)
+            {
+                bool wasPressed = _rightPressed;
+                bool wasDragging = _rightDragging;
+                bool closeOnly = _rightCloseOnly;
+                _rightPressed = false;
+                _rightDragging = false;
+                _rightCloseOnly = false;
+                if (wasPressed && !wasDragging)
+                {
+                    Point cursor = Cursor.Position;
+                    bool withinThreshold = Math.Abs(cursor.X - _rightDownCursor.X) <= 4 &&
+                        Math.Abs(cursor.Y - _rightDownCursor.Y) <= 4;
+                    if (withinThreshold)
+                    {
+                        if (closeOnly || IsMenuOpen)
+                        {
+                            if (IsMenuOpen)
+                            {
+                                ClosePopupMenu();
+                                _hoverTimer.Stop();
+                            }
+                        }
+                        else
+                        {
+                            ShowPopupMenu();
+                        }
+                    }
+                }
+                return;
+            }
             if (e.Button != MouseButtons.Left)
             {
+                return;
+            }
+            if (_leftCloseOnly)
+            {
+                _leftCloseOnly = false;
                 return;
             }
             bool wasClick = _pressed && !_dragging;
@@ -642,16 +1217,34 @@ namespace PhoneInput
             {
                 Capture = false;
             }
+            UpdateVisualScaleTarget();
             Render();
             if (!_hover) ScheduleTuck();
-            if (wasClick && _openAction != null)
+            if (wasClick)
             {
-                _openAction();
+                if (IsMenuOpen)
+                {
+                    ClosePopupMenu();
+                }
+                if (_openAction != null)
+                {
+                    _openAction();
+                }
             }
         }
 
         private void ScheduleTuck()
         {
+            if (IsMenuOpen)
+            {
+                _hideTimer.Stop();
+                return;
+            }
+            if (_snapActive)
+            {
+                _hideTimer.Stop();
+                return;
+            }
             if (_edge != DockStyle.None && _tuckProgress < 0.99f) _hideTimer.Start();
         }
 
@@ -685,18 +1278,171 @@ namespace PhoneInput
 
         private void SnapToEdge(Rectangle area)
         {
+            _hideTimer.Stop();
             int margin = (int)Math.Round(CurrentLogicalMargin * EffectiveScale);
             int left = Left + margin - area.Left;
             int top = Top + margin - area.Top;
             int right = area.Right - Right + margin;
             int bottom = area.Bottom - Bottom + margin;
             int nearest = Math.Min(Math.Min(left, right), Math.Min(top, bottom));
-            _edge = DockStyle.None;
-            if (nearest > 14f * EffectiveScale) return;
-            if (nearest == left) { _edge = DockStyle.Left; Left = area.Left - margin; }
-            else if (nearest == right) { _edge = DockStyle.Right; Left = area.Right - Width + margin; }
-            else if (nearest == top) { _edge = DockStyle.Top; Top = area.Top - margin; }
-            else { _edge = DockStyle.Bottom; Top = area.Bottom - Height + margin; }
+            DockStyle edge = DockStyle.None;
+            Point target = Location;
+            if (nearest <= 14f * EffectiveScale)
+            {
+                if (nearest == left) { edge = DockStyle.Left; target = new Point(area.Left - margin, Top); }
+                else if (nearest == right) { edge = DockStyle.Right; target = new Point(area.Right - Width + margin, Top); }
+                else if (nearest == top) { edge = DockStyle.Top; target = new Point(Left, area.Top - margin); }
+                else { edge = DockStyle.Bottom; target = new Point(Left, area.Bottom - Height + margin); }
+            }
+            _edge = edge;
+            if (!NativeMethods.AnimationsEnabled || (Left == target.X && Top == target.Y))
+            {
+                _snapActive = false;
+                _snapTimer.Stop();
+                Location = target;
+                return;
+            }
+            _snapActive = true;
+            _snapPosition = new PointF(Left, Top);
+            _snapVelocity = new PointF(0f, 0f);
+            _snapTarget = target;
+            _snapTickAt = DateTime.UtcNow;
+            if (!_snapTimer.Enabled)
+            {
+                _snapTimer.Start();
+            }
+        }
+
+        private void CompleteSnap()
+        {
+            if (!_snapActive)
+            {
+                return;
+            }
+            _snapActive = false;
+            _snapTimer.Stop();
+            Location = _snapTarget;
+        }
+
+        private void OnSnapTick(object sender, EventArgs e)
+        {
+            if (!_snapActive || IsDisposed || !Visible)
+            {
+                _snapActive = false;
+                _snapTimer.Stop();
+                return;
+            }
+            DateTime now = DateTime.UtcNow;
+            float dt = (float)(now - _snapTickAt).TotalSeconds;
+            _snapTickAt = now;
+            if (dt <= 0f)
+            {
+                return;
+            }
+            if (dt > 0.05f)
+            {
+                dt = 0.05f;
+            }
+            const float stiffness = 420f;
+            const float damping = 24f;
+            int steps = Math.Max(1, (int)Math.Ceiling(dt / (1f / 120f)));
+            float h = dt / steps;
+            float px = _snapPosition.X;
+            float py = _snapPosition.Y;
+            float vx = _snapVelocity.X;
+            float vy = _snapVelocity.Y;
+            for (int i = 0; i < steps; i++)
+            {
+                float ax = (_snapTarget.X - px) * stiffness - vx * damping;
+                float ay = (_snapTarget.Y - py) * stiffness - vy * damping;
+                vx += ax * h;
+                vy += ay * h;
+                px += vx * h;
+                py += vy * h;
+            }
+            _snapPosition = new PointF(px, py);
+            _snapVelocity = new PointF(vx, vy);
+            bool settled = Math.Abs(_snapTarget.X - px) < 0.35f && Math.Abs(_snapTarget.Y - py) < 0.35f &&
+                Math.Abs(vx) < 4f && Math.Abs(vy) < 4f;
+            if (settled)
+            {
+                _snapActive = false;
+                _snapTimer.Stop();
+                _snapPosition = new PointF(_snapTarget.X, _snapTarget.Y);
+                _snapVelocity = new PointF(0f, 0f);
+                Location = _snapTarget;
+                if (!_hover && !_pressed && !IsMenuOpen)
+                {
+                    ScheduleTuck();
+                }
+                return;
+            }
+            Location = new Point((int)Math.Round(px), (int)Math.Round(py));
+        }
+
+        private void UpdateVisualScaleTarget()
+        {
+            float target = _dragging ? 1.035f : (_pressed ? 0.96f : 1f);
+            if (Math.Abs(target - _visualScaleTarget) < 0.0001f)
+            {
+                return;
+            }
+            _visualScaleTarget = target;
+            if (!NativeMethods.AnimationsEnabled)
+            {
+                _visualScale = target;
+                _visualScaleVelocity = 0f;
+                _scaleTimer.Stop();
+                Render();
+                return;
+            }
+            _scaleTickAt = DateTime.UtcNow;
+            if (!_scaleTimer.Enabled)
+            {
+                _scaleTimer.Start();
+            }
+        }
+
+        private void OnScaleTick(object sender, EventArgs e)
+        {
+            if (IsDisposed || !Visible)
+            {
+                _scaleTimer.Stop();
+                return;
+            }
+            DateTime now = DateTime.UtcNow;
+            float dt = (float)(now - _scaleTickAt).TotalSeconds;
+            _scaleTickAt = now;
+            if (dt <= 0f)
+            {
+                return;
+            }
+            if (dt > 0.05f)
+            {
+                dt = 0.05f;
+            }
+            const float stiffness = 520f;
+            const float damping = 30f;
+            int steps = Math.Max(1, (int)Math.Ceiling(dt / (1f / 120f)));
+            float h = dt / steps;
+            float value = _visualScale;
+            float velocity = _visualScaleVelocity;
+            for (int i = 0; i < steps; i++)
+            {
+                float accel = (_visualScaleTarget - value) * stiffness - velocity * damping;
+                velocity += accel * h;
+                value += velocity * h;
+            }
+            _visualScale = value;
+            _visualScaleVelocity = velocity;
+            bool settled = Math.Abs(_visualScaleTarget - value) < 0.0006f && Math.Abs(velocity) < 0.02f;
+            if (settled)
+            {
+                _visualScale = _visualScaleTarget;
+                _visualScaleVelocity = 0f;
+                _scaleTimer.Stop();
+            }
+            Render();
         }
 
         protected override void OnVisibleChanged(EventArgs e)
@@ -711,6 +1457,22 @@ namespace PhoneInput
             _tuckProgress = 0f;
             if (!Visible)
             {
+                if (IsMenuOpen)
+                {
+                    ClosePopupMenu();
+                }
+                _rightPressed = false;
+                _rightDragging = false;
+                _rightCloseOnly = false;
+                _suppressRightOpen = false;
+                _leftCloseOnly = false;
+                _preservePreviousOnOpening = false;
+                _snapActive = false;
+                _snapTimer.Stop();
+                _visualScale = 1f;
+                _visualScaleTarget = 1f;
+                _visualScaleVelocity = 0f;
+                _scaleTimer.Stop();
                 DismissBubble();
             }
             UpdatePetTimerState();
@@ -724,12 +1486,28 @@ namespace PhoneInput
         protected override void OnMouseCaptureChanged(EventArgs e)
         {
             base.OnMouseCaptureChanged(e);
-            if (!Capture && _pressed)
+            if (!Capture)
             {
-                _pressed = false;
-                _dragging = false;
-                _petPhaseStart = DateTime.UtcNow;
-                Render();
+                if (_pressed)
+                {
+                    bool wasDragging = _dragging;
+                    _pressed = false;
+                    _dragging = false;
+                    _dragDirection = 0;
+                    _petPhaseStart = DateTime.UtcNow;
+                    UpdateVisualScaleTarget();
+                    if (wasDragging)
+                    {
+                        SnapToEdge(Screen.FromPoint(Cursor.Position).WorkingArea);
+                    }
+                    Render();
+                    if (!_hover)
+                    {
+                        ScheduleTuck();
+                    }
+                }
+                _rightPressed = false;
+                _rightDragging = false;
             }
         }
 
@@ -774,7 +1552,10 @@ namespace PhoneInput
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.PixelOffsetMode = PixelOffsetMode.Half;
                     float factor = surface.Width / CurrentLogicalWidth;
-                    g.ScaleTransform(factor, factor);
+                    float visualFactor = factor * _visualScale;
+                    g.TranslateTransform(CurrentLogicalWidth / 2f, CurrentLogicalHeight / 2f);
+                    g.ScaleTransform(visualFactor, visualFactor);
+                    g.TranslateTransform(-CurrentLogicalWidth / 2f, -CurrentLogicalHeight / 2f);
                     // Clip within this monitor instead of sliding an HWND onto its neighbour.
                     if (_tuckProgress > 0.001f && _edge != DockStyle.None)
                     {
@@ -811,7 +1592,10 @@ namespace PhoneInput
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    g.ScaleTransform(EffectiveScale, EffectiveScale);
+                    float visualScale = EffectiveScale * _visualScale;
+                    g.TranslateTransform(CurrentLogicalWidth / 2f, CurrentLogicalHeight / 2f);
+                    g.ScaleTransform(visualScale, visualScale);
+                    g.TranslateTransform(-CurrentLogicalWidth / 2f, -CurrentLogicalHeight / 2f);
 
                     RectangleF clipBounds = new RectangleF(PetLogicalMargin, PetLogicalMargin,
                         PetLogicalWidth - PetLogicalMargin * 2f, PetLogicalHeight - PetLogicalMargin * 2f);
@@ -1318,10 +2102,39 @@ namespace PhoneInput
         {
             if (disposing)
             {
-                if (PopupMenu != null) PopupMenu.Dispose();
+                ContextMenuStrip menu = _popupMenu;
+                _popupMenu = null;
+                _menuOpen = false;
+                _preservePreviousOnOpening = false;
+                if (_foregroundRestoreTimer != null)
+                {
+                    _foregroundRestoreTimer.Stop();
+                }
+                _previousForeground = IntPtr.Zero;
+                _restoreMenuHandles.Clear();
+                if (menu != null)
+                {
+                    menu.Opening -= OnPopupMenuOpening;
+                    menu.Closed -= OnPopupMenuClosed;
+                    if (!menu.IsDisposed)
+                    {
+                        try
+                        {
+                            if (menu.Visible)
+                            {
+                                GlassContextMenuStrip.CloseMenuTree(menu);
+                            }
+                        }
+                        catch (Exception) { }
+                        try { menu.Dispose(); } catch (Exception) { }
+                    }
+                }
                 if (_hideTimer != null) _hideTimer.Dispose();
                 if (_animTimer != null) _animTimer.Dispose();
                 if (_petTimer != null) _petTimer.Dispose();
+                if (_scaleTimer != null) _scaleTimer.Dispose();
+                if (_snapTimer != null) _snapTimer.Dispose();
+                if (_foregroundRestoreTimer != null) _foregroundRestoreTimer.Dispose();
                 if (_hoverTimer != null) _hoverTimer.Dispose();
                 if (_tip != null) _tip.Dispose();
                 if (_bubble != null) _bubble.Dispose();

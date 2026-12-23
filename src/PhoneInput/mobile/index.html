@@ -26,48 +26,88 @@
       </div>
       <strong>轻语</strong>
       <span class="brand-sub">AirType</span>
-      <div id="conn" role="status" data-state="checking"><span id="conn-text">连接中</span></div>
+      <div id="conn" role="status" aria-live="polite" data-state="checking"><span id="conn-text">连接中</span></div>
     </header>
     <section class="intro">
       <h1><label for="text">输入文字</label></h1>
-      <p>点一下电脑输入框，再用手机键盘的麦克风口述。完成后按回车发送，Shift+回车换行。</p>
+      <p id="intro-text">点一下电脑输入框，再用手机键盘的麦克风口述。写完后点下方发送，或按回车。</p>
     </section>
     <form id="composer" novalidate>
       <div class="editor glass" data-radius="24" data-inset="1">
         <textarea id="text" name="text" maxlength="10000" placeholder="语音输入、打字或粘贴…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></textarea>
         <div class="toolbar">
-          <button id="modeToggle" type="button" title="切换发送模式" aria-label="发送模式：点击发送，点击切换为实时同步" aria-pressed="false">
+          <button id="modeToggle" type="button" title="切换发送模式" aria-haspopup="dialog" aria-expanded="false" aria-label="发送模式：点击发送，点击更改">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13m-3-3 3 3-3 3M20 16H7m3-3-3 3 3 3"/></svg>
             <span id="mode-label">点击发送</span>
           </button>
           <button id="clear" type="button" hidden>清空</button>
-          <span id="count">0 / 10000</span>
+          <span id="count" hidden></span>
         </div>
       </div>
-      <div class="notice" id="notice" role="status"></div>
-      <button id="send" type="submit">
+      <div class="notice-slot" id="noticeSlot">
+        <div class="notice" id="notice" role="status" aria-live="polite">
+          <span class="notice-text" id="notice-text"></span>
+          <button id="notice-retry" type="button" hidden>重试</button>
+        </div>
+        <div class="undo-bar" id="undoBar" role="status" aria-live="polite" hidden>
+          <span>已清空</span>
+          <button id="undoBtn" type="button">撤销</button>
+        </div>
+      </div>
+      <button id="send" type="submit" disabled>
+        <span class="send-glyph" aria-hidden="true">
+          <svg class="glyph-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8m-4-4v4"/></svg>
+          <svg class="glyph-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="7.5" width="9" height="9" rx="2"/></svg>
+          <svg class="glyph-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4.5 4.5 8.5-9.5"/></svg>
+        </span>
         <span id="send-label">发送到电脑</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8m-4-4v4"/></svg>
       </button>
     </form>
   </main>
-  <section id="fatal" role="alert" hidden>
-    <div class="glass fatal-card" data-radius="24">
-      <div class="mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" aria-hidden="true">
-          <defs>
-            <linearGradient id="mCrease" x1="11" y1="25" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse"><stop stop-color="#102c7a"/><stop offset="1" stop-color="#254ac2"/></linearGradient>
-            <linearGradient id="mUpper" x1="3.4" y1="17" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse"><stop stop-color="#0071e3"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
-            <linearGradient id="mRight" x1="15.2" y1="26.8" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse"><stop stop-color="#2563eb"/><stop offset="1" stop-color="#7dd3fc"/></linearGradient>
-          </defs>
-          <path fill="url(#mCrease)" d="M11.4 18.2 27.6 5.4 15.2 21.6 11.4 24.8Z"/>
-          <path fill="url(#mUpper)" d="M3.4 14.8C9.8 11.2 18.2 7.6 27.6 5.4 21.2 11.2 15.8 15.2 11.4 18.2 8.2 16.9 5.6 15.9 3.4 14.8Z"/>
-          <path fill="url(#mRight)" d="M15.2 21.6C19.6 16.2 23.6 11 27.6 5.4 24.4 14.6 21 21.2 17.8 26.8Z"/>
-          <path stroke="#ffffff" stroke-opacity=".55" stroke-width=".6" stroke-linecap="round" d="M11.8 17.9 26.9 6"/>
+
+  <div class="sheet-layer" id="modeSheet" hidden>
+    <div class="sheet-backdrop" data-sheet-close></div>
+    <div class="sheet" id="modeSheetPanel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <button class="sheet-grabber" type="button" data-sheet-close tabindex="-1" aria-label="关闭发送模式选择"><span aria-hidden="true"></span></button>
+      <h2 id="sheet-title">发送模式</h2>
+      <p class="sheet-sub">选择文字如何发送到电脑。</p>
+      <div class="sheet-options" role="radiogroup" aria-labelledby="sheet-title">
+        <button class="sheet-option" type="button" role="radio" aria-checked="true" data-mode="click">
+          <span class="sheet-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h14m-5-5 5 5-5 5"/></svg></span>
+          <span class="sheet-option-copy">
+            <span class="sheet-option-title">点击发送</span>
+            <span class="sheet-option-desc">写完再发送，文字立即出现在电脑光标处。</span>
+          </span>
+          <span class="sheet-option-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+        </button>
+        <button class="sheet-option" type="button" role="radio" aria-checked="false" data-mode="live">
+          <span class="sheet-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h13m-3-3 3 3-3 3M20 16H7m3-3-3 3 3 3"/></svg></span>
+          <span class="sheet-option-copy">
+            <span class="sheet-option-title">实时同步</span>
+            <span class="sheet-option-desc">边输入边同步，电脑输入框失焦后自动停止。</span>
+          </span>
+          <span class="sheet-option-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+        </button>
+      </div>
+      <button class="sheet-cancel" type="button" data-sheet-close>取消</button>
+    </div>
+  </div>
+
+  <span id="srStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
+
+  <section id="fatal" role="alertdialog" aria-modal="true" aria-labelledby="fatal-title" aria-describedby="fatal-text" hidden>
+    <div class="fatal-card" tabindex="-1">
+      <div class="fatal-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>
+          <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+          <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>
+          <path d="M13.5 13.5h3v3h-3zM19.5 13.5v.01M19.5 17.5v3M16.5 20.5h3"/>
         </svg>
       </div>
       <h2 id="fatal-title">二维码已失效</h2>
       <p id="fatal-text">请重新扫描电脑上的二维码。</p>
+      <p class="fatal-hint"><strong>下一步</strong>：在电脑上打开轻语窗口，刷新二维码，然后用手机相机重新扫描新的二维码。</p>
     </div>
   </section>
   <script src="/corners.js" defer></script>

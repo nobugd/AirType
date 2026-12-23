@@ -49,24 +49,24 @@
       <strong>轻语</strong>
       <span class="brand-sub">AirType</span>
     </div>
-    <div id="status" role="status">正在启动</div>
+    <div id="status" role="status" aria-live="polite">正在启动</div>
     <div class="toolbar-actions">
-      <button id="themeBtn" title="切换视觉风格（晴空 / Apple 极简）" aria-label="切换视觉风格">
-        <svg class="icon-to-apple" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3.2"/><path d="M9.5 4.5v15"/><path d="M6.2 8.5h1M6.2 11.5h1"/></svg>
-        <svg class="icon-to-aurora" viewBox="0 0 24 24"><path d="M12 3.5 13.7 8.3 18.5 10l-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7Z"/><path d="M18.2 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/></svg>
+      <button id="themeBtn" data-tip="切换到晴空玻璃风格" aria-label="切换视觉风格">
+        <svg class="icon-to-apple" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3.2"/><path d="M9.5 4.5v15"/><path d="M6.2 8.5h1M6.2 11.5h1"/></svg>
+        <svg class="icon-to-aurora" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 13.7 8.3 18.5 10l-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7Z"/><path d="M18.2 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/></svg>
       </button>
-      <button id="help" title="使用帮助" aria-label="使用帮助" aria-expanded="false" aria-controls="guide">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M9.7 9.4a2.4 2.4 0 1 1 3.7 2c-1 .65-1.4 1.05-1.4 2.1"/><circle cx="12" cy="16.5" r=".7" fill="currentColor" stroke="none"/></svg>
+      <button id="help" data-tip="使用帮助" aria-label="使用帮助" aria-haspopup="dialog" aria-expanded="false" aria-controls="guide">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M9.7 9.4a2.4 2.4 0 1 1 3.7 2c-1 .65-1.4 1.05-1.4 2.1"/><circle cx="12" cy="16.5" r=".7" fill="currentColor" stroke="none"/></svg>
       </button>
-      <button id="settingsBtn" title="设置与快捷菜单" aria-label="打开设置菜单" aria-haspopup="true" aria-expanded="false">
-        <svg viewBox="0 0 24 24"><path d="M4 7h8M16 7h4M4 12h3M11 12h9M4 17h10M18 17h2"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="16" cy="17" r="2"/></svg>
+      <button id="settingsBtn" data-tip="设置" aria-label="打开设置" aria-haspopup="dialog" aria-expanded="false" aria-controls="settingsPanel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8M16 7h4M4 12h3M11 12h9M4 17h10M18 17h2"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="16" cy="17" r="2"/></svg>
       </button>
       <span class="toolbar-sep" aria-hidden="true"></span>
-      <button id="btnMin" title="最小化到后台" aria-label="最小化到后台">
-        <svg viewBox="0 0 24 24"><path d="M6.5 12h11"/></svg>
+      <button id="btnMin" data-tip="最小化到后台" aria-label="最小化到后台">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12h11"/></svg>
       </button>
-      <button id="btnClose" title="关闭" aria-label="关闭">
-        <svg viewBox="0 0 24 24"><path d="M7.5 7.5 16.5 16.5M16.5 7.5 7.5 16.5"/></svg>
+      <button id="btnClose" data-tip="关闭" aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7.5 16.5 16.5M16.5 7.5 7.5 16.5"/></svg>
       </button>
     </div>
   </header>
@@ -83,8 +83,8 @@
         </div>
       </div>
       <div class="actions">
-        <button id="btnCopy" disabled><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="3"/><path d="M15.5 5v-.2A2.8 2.8 0 0 0 12.8 2H6a3 3 0 0 0-3 3v7a3 3 0 0 0 2 2.8"/></svg>复制链接</button>
-        <button id="refreshPill" title="刷新二维码，旧链接将立即失效"><svg viewBox="0 0 24 24"><path d="M20 10a8.2 8.2 0 1 0-.6 6M20 4v6h-6"/></svg>刷新</button>
+        <button id="btnCopy" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="3"/><path d="M15.5 5v-.2A2.8 2.8 0 0 0 12.8 2H6a3 3 0 0 0-3 3v7a3 3 0 0 0 2 2.8"/></svg>复制链接</button>
+        <button id="refreshPill" data-tip="刷新二维码，旧链接将立即失效"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8.2 8.2 0 1 0-.6 6M20 4v6h-6"/></svg>刷新</button>
       </div>
     </section>
     <section class="recent glass" data-radius="24">
@@ -112,25 +112,25 @@
         <strong>暂无发送记录</strong>
         <p>从手机发送后，这里会显示最近 5 条内容</p>
       </div>
-      <ol id="recentBody" hidden></ol>
+      <ol id="recentBody" aria-label="最近发送" hidden></ol>
     </section>
   </main>
   <footer>
-    <button id="networkPill" aria-expanded="false" aria-controls="networkPopover" disabled>
-      <svg viewBox="0 0 24 24"><path d="M2 8a15 15 0 0 1 20 0M5.5 11.6a10 10 0 0 1 13 0M9 15.1a5 5 0 0 1 6 0M12 18.5v.15" stroke-width="2.2"/></svg>
+    <button id="networkPill" aria-expanded="false" aria-controls="networkPopover" aria-haspopup="dialog" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8a15 15 0 0 1 20 0M5.5 11.6a10 10 0 0 1 13 0M9 15.1a5 5 0 0 1 6 0M12 18.5v.15" stroke-width="2.2"/></svg>
       <span id="networkLabel">正在获取网络地址</span>
-      <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
-    <div class="hint"><svg viewBox="0 0 24 24"><path d="M8 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8m8-16h-2a2 2 0 0 0-2 2m4 14h-2a2 2 0 0 1-2-2M9 12h6"/></svg>先在电脑上点选输入框，再用手机发送</div>
+    <div class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8m8-16h-2a2 2 0 0 0-2 2m4 14h-2a2 2 0 0 1-2-2M9 12h6"/></svg>先在电脑上点选输入框，再用手机发送</div>
   </footer>
-  <aside class="glass popover" id="guide" data-radius="18" aria-hidden="true">
+  <aside class="glass popover" id="guide" role="dialog" aria-labelledby="guideTitle" tabindex="-1" inert aria-hidden="true" data-radius="18">
     <div class="popover-head">
       <div class="popover-title">
-        <strong>使用轻语 AirType</strong>
+        <strong id="guideTitle">使用轻语 AirType</strong>
         <span class="popover-badge">局域网直连</span>
       </div>
-      <button class="popover-close" type="button" aria-label="关闭帮助">
-        <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>
+      <button class="popover-close" type="button" aria-label="关闭帮助" data-tip="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
       </button>
     </div>
     <div class="guide-steps">
@@ -157,21 +157,93 @@
       </div>
     </div>
   </aside>
-  <div class="glass popover" id="networkPopover" data-radius="18" aria-hidden="true">
+  <div class="glass popover" id="networkPopover" role="dialog" aria-label="选择局域网地址" tabindex="-1" inert aria-hidden="true" data-radius="18">
     <div class="popover-head popover-head-compact">
       <span class="popover-section-label">选择局域网地址</span>
     </div>
     <div id="networkList"></div>
   </div>
-  <div id="toast" role="status">
-    <svg class="toast-icon toast-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.3 2.3 4.8-5"/></svg>
-    <svg class="toast-icon toast-err" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16v.1"/></svg>
+  <section class="glass popover" id="settingsPanel" role="dialog" aria-labelledby="settingsTitle" tabindex="-1" inert aria-hidden="true" data-radius="16">
+    <div class="panel-head">
+      <strong id="settingsTitle">设置</strong>
+      <button id="settingsClose" class="popover-close" type="button" aria-label="关闭设置" data-tip="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
+      </button>
+    </div>
+    <div class="panel-body">
+      <section class="group" aria-labelledby="grpLook">
+        <h3 id="grpLook">外观</h3>
+        <div class="group-card">
+          <div class="row row-between">
+            <span id="lblTheme">视觉风格</span>
+            <div class="segmented" id="themeSeg" role="radiogroup" aria-labelledby="lblTheme">
+              <button type="button" role="radio" aria-checked="true" data-theme-choice="apple">Apple 极简</button>
+              <button type="button" role="radio" aria-checked="false" tabindex="-1" data-theme-choice="aurora">晴空玻璃</button>
+            </div>
+          </div>
+        </div>
+        <div id="appearanceGroup">
+          <h3 id="lblAppearance" class="sub">悬浮球造型</h3>
+          <div class="group-card option-list" id="appearanceList" role="radiogroup" aria-labelledby="lblAppearance">
+            <button class="option" type="button" role="radio" aria-checked="false" data-appearance="glass"><span>玻璃球</span><svg class="option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+            <button class="option" type="button" role="radio" aria-checked="false" tabindex="-1" data-appearance="cat"><span>小猫头像</span><svg class="option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+            <button class="option" type="button" role="radio" aria-checked="false" tabindex="-1" data-appearance="petcat"><span>趴趴猫·奶白</span><svg class="option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+            <button class="option" type="button" role="radio" aria-checked="false" tabindex="-1" data-appearance="goldcat"><span>趴趴猫·金渐层</span><svg class="option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+            <button class="option" type="button" role="radio" aria-checked="false" tabindex="-1" data-appearance="lucky"><span>Lucky·灰蓝胸背带</span><svg class="option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+          </div>
+          <h3 class="sub">悬浮球大小</h3>
+          <div class="group-card range-card">
+            <div class="range-head">
+              <label for="ballScale" id="lblScale">显示比例</label>
+              <output id="ballScaleValue" for="ballScale">120%</output>
+            </div>
+            <div class="range-control">
+              <input id="ballScale" type="range" min="80" max="200" step="1" value="120">
+              <button id="ballScaleReset" class="link-btn" type="button" aria-label="恢复默认大小 120%">恢复默认</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="group" aria-labelledby="grpWindow">
+        <h3 id="grpWindow">窗口</h3>
+        <div class="group-card">
+          <div class="row row-between">
+            <span id="lblTray">关闭时最小化到托盘</span>
+            <button class="switch" id="swTray" type="button" role="switch" aria-checked="false" aria-labelledby="lblTray"></button>
+          </div>
+          <div class="row row-between">
+            <span id="lblBall">显示悬浮球</span>
+            <button class="switch" id="swBall" type="button" role="switch" aria-checked="true" aria-labelledby="lblBall"></button>
+          </div>
+        </div>
+      </section>
+      <section class="group" aria-labelledby="grpConn">
+        <h3 id="grpConn">连接</h3>
+        <div class="group-card">
+          <div class="row row-between conn-row">
+            <div class="conn-info">
+              <span class="conn-label">当前网络</span>
+              <span id="settingsNet">正在获取网络地址</span>
+              <span id="settingsAddr"></span>
+            </div>
+            <button id="settingsRefresh" class="pill-btn" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8.2 8.2 0 1 0-.6 6M20 4v6h-6"/></svg>刷新二维码
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+  <div id="toast" role="status" aria-live="polite">
+    <svg class="toast-icon toast-ok" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.3 2.3 4.8-5"/></svg>
+    <svg class="toast-icon toast-err" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16v.1"/></svg>
     <span id="toastText"></span>
   </div>
   <div id="recentTip" role="tooltip" aria-hidden="true">
     <div class="tip-head"><span>完整内容</span><span class="tip-hint">点击复制</span></div>
     <div id="recentTipText"></div>
   </div>
+  <div id="tooltip" role="tooltip" aria-hidden="true"></div>
   <script>
 /*__JS__*/
   </script>

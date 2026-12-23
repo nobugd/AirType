@@ -17,7 +17,7 @@ namespace PhoneInput
 
         private const int FadeInMs = 180;
         private const int HoldMs = 2400;
-        private const int FadeOutMs = 240;
+        private const int FadeOutMs = 180;
 
         private readonly Timer _animTimer;
         private readonly string _fontFamily;
@@ -33,6 +33,7 @@ namespace PhoneInput
         private float _lastOffsetY = -999f;
         private Bitmap _cachedBase;
         private int _pad;
+        private IntPtr _previousForeground = IntPtr.Zero;
 
         public FloatingBubbleForm(string fontFamily)
         {
@@ -66,12 +67,46 @@ namespace PhoneInput
             _appleTheme = appleTheme;
         }
 
+        internal bool OwnsWindow(IntPtr handle)
+        {
+            return handle != IntPtr.Zero && !IsDisposed && IsHandleCreated && Handle == handle;
+        }
+
+        private void CapturePreviousForeground()
+        {
+            IntPtr fg = NativeMethods.GetForegroundWindow();
+            if (fg != IntPtr.Zero && (!IsHandleCreated || fg != Handle))
+            {
+                _previousForeground = fg;
+            }
+            else
+            {
+                _previousForeground = IntPtr.Zero;
+            }
+        }
+
+        private void RestoreForegroundIfStolen()
+        {
+            IntPtr previous = _previousForeground;
+            if (previous == IntPtr.Zero || IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+            if (NativeMethods.GetForegroundWindow() == Handle)
+            {
+                // A click-through tooltip must never keep keyboard focus; hand it back
+                // to whatever window owned the foreground before the bubble appeared.
+                NativeMethods.ForceForegroundWindow(previous);
+            }
+        }
+
         public void ShowMessage(Form anchor, string message, bool isError, float scale, int holdMs)
         {
             if (anchor == null || anchor.IsDisposed || string.IsNullOrEmpty(message))
             {
                 return;
             }
+            CapturePreviousForeground();
             _scale = Math.Max(1f, scale);
             _message = message;
             _isError = isError;
@@ -92,6 +127,7 @@ namespace PhoneInput
             _animTimer.Stop();
             _animTimer.Start();
             OnAnimTick(this, EventArgs.Empty);
+            RestoreForegroundIfStolen();
         }
 
         public void DismissImmediate()
@@ -119,11 +155,14 @@ namespace PhoneInput
             float dotSize = 7f * _scale;
             float dotGap = 8f * _scale;
 
-            Point anchorCenter = new Point(_anchorPos.X + _anchorSize.Width / 2, _anchorPos.Y + _anchorSize.Height / 2);
-            Rectangle area = Screen.FromPoint(anchorCenter).WorkingArea;
-            float fixedWidth = padX + dotSize + dotGap + padX + 6f * _scale;
-            float maxPillWidth = Math.Max(220f * _scale, Math.Min(520f * _scale, area.Width - 40f * _scale));
-            float maxTextWidth = Math.Max(120f * _scale, maxPillWidth - fixedWidth);
+            Rectangle anchorRect = new Rectangle(_anchorPos, _anchorSize);
+            Rectangle area = Screen.FromRectangle(anchorRect).WorkingArea;
+            float fixedWidth = padX + dotSize + dotGap + padX + 7f * _scale;
+            float margin = 8f * _scale;
+            // Keep the bubble (including its shadow padding) inside the work area.
+            float maxPillWidth = Math.Max(160f * _scale,
+                Math.Min(520f * _scale, area.Width - margin * 2f - _pad * 2f));
+            float maxTextWidth = Math.Max(90f * _scale, maxPillWidth - fixedWidth);
 
             SizeF textSize;
             bool wrapText;
@@ -132,15 +171,28 @@ namespace PhoneInput
             using (Graphics pg = Graphics.FromImage(probe))
             {
                 pg.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                textSize = pg.MeasureString(_message, font, new PointF(0f, 0f), StringFormat.GenericTypographic);
-                wrapText = textSize.Width > maxTextWidth;
-                if (wrapText)
+                using (StringFormat format = new StringFormat(StringFormat.GenericTypographic))
                 {
-                    textSize = pg.MeasureString(_message, font, new SizeF(maxTextWidth, 4000f), StringFormat.GenericTypographic);
+                    SizeF natural = pg.MeasureString(_message, font, new PointF(0f, 0f), format);
+                    wrapText = natural.Width > maxTextWidth + 0.5f || _message.IndexOf('\n') >= 0;
+                    if (wrapText)
+                    {
+                        textSize = pg.MeasureString(_message, font, new SizeF(maxTextWidth, 4000f), format);
+                    }
+                    else
+                    {
+                        textSize = natural;
+                    }
+                }
+                if (textSize.Width > maxTextWidth)
+                {
+                    textSize.Width = maxTextWidth;
                 }
             }
 
-            float pillW = (float)Math.Ceiling(padX + dotSize + dotGap + textSize.Width + padX + 7f * _scale);
+            float textWidth = Math.Min(textSize.Width, maxTextWidth);
+            float pillW = (float)Math.Ceiling(Math.Min(maxPillWidth,
+                padX + dotSize + dotGap + textWidth + padX + 7f * _scale));
             float pillH = (float)Math.Ceiling(Math.Max(36f * _scale, textSize.Height + padY * 2f));
             int bmpW = (int)Math.Ceiling(pillW + _pad * 2f);
             int bmpH = (int)Math.Ceiling(pillH + _pad * 2f);
@@ -225,8 +277,9 @@ namespace PhoneInput
                         if (wrapText)
                         {
                             sf.Trimming = StringTrimming.None;
+                            float wrapWidth = Math.Min((float)Math.Ceiling(textSize.Width) + 1f, maxTextWidth);
                             g.DrawString(_message, font, tb,
-                                new RectangleF(textX, textY, (float)Math.Ceiling(textSize.Width) + 1f, textSize.Height + 2f * _scale),
+                                new RectangleF(textX, textY, Math.Max(1f, wrapWidth), textSize.Height + 2f * _scale),
                                 sf);
                         }
                         else
@@ -244,34 +297,39 @@ namespace PhoneInput
         private void PositionBesideAnchor()
         {
             Point center = new Point(_anchorPos.X + _anchorSize.Width / 2, _anchorPos.Y + _anchorSize.Height / 2);
-            Rectangle area = Screen.FromPoint(center).WorkingArea;
+            Rectangle anchorRect = new Rectangle(_anchorPos, _anchorSize);
+            Rectangle area = Screen.FromRectangle(anchorRect).WorkingArea;
             int gap = (int)Math.Round(6f * _scale);
+            int margin = Math.Max(4, (int)Math.Round(8f * _scale));
 
             int pillW = Width - _pad * 2;
             int pillH = Height - _pad * 2;
 
             // Center the pill over the icon and pop it out above it; flip below
             // only when the working area has no room above the anchor.
+            int minX = area.Left + margin - _pad;
+            int maxX = area.Right - margin - pillW - _pad;
             int x = center.X - pillW / 2 - _pad;
-            x = Math.Max(area.Left + 8 - _pad, Math.Min(x, area.Right - 8 - pillW - _pad));
+            x = maxX < minX ? minX : Math.Max(minX, Math.Min(x, maxX));
 
             int aboveY = _anchorPos.Y - gap - pillH - _pad;
             int belowY = _anchorPos.Y + _anchorSize.Height + gap - _pad;
+            int minY = area.Top + margin - _pad;
+            int maxY = area.Bottom - margin - pillH - _pad;
             int y;
-            if (aboveY >= area.Top + 6 - _pad)
+            if (aboveY >= minY)
             {
                 y = aboveY;
             }
-            else if (belowY + pillH <= area.Bottom - 6)
+            else if (belowY <= maxY)
             {
                 y = belowY;
             }
             else
             {
-                int minY = area.Top + 6 - _pad;
-                int maxY = area.Bottom - 6 - pillH - _pad;
-                y = Math.Max(minY, Math.Min(aboveY, maxY));
+                y = aboveY;
             }
+            y = maxY < minY ? minY : Math.Max(minY, Math.Min(y, maxY));
 
             Location = new Point(x, y);
         }
@@ -283,17 +341,29 @@ namespace PhoneInput
                 _animTimer.Stop();
                 return;
             }
+            RestoreForegroundIfStolen();
 
             double elapsed = (DateTime.UtcNow - _started).TotalMilliseconds;
+            if (elapsed < 0.0)
+            {
+                elapsed = 0.0;
+            }
             float alpha;
             float offsetY;
+            bool reduceMotion = !NativeMethods.AnimationsEnabled;
 
             if (elapsed < FadeInMs)
             {
                 float t = (float)(elapsed / FadeInMs);
                 float eased = 1f - (1f - t) * (1f - t) * (1f - t);
+                // A small overshoot on the rise gives the pill a soft spring settle
+                // while the opacity fades cleanly over the same 180 ms.
+                const float c1 = 1.25f;
+                const float c3 = c1 + 1f;
+                float u = t - 1f;
+                float rise = 1f + c3 * u * u * u + c1 * u * u;
                 alpha = eased;
-                offsetY = (1f - eased) * 7f * _scale;
+                offsetY = reduceMotion ? 0f : (1f - rise) * 7f * _scale;
             }
             else if (elapsed < FadeInMs + _holdDuration)
             {
@@ -305,7 +375,7 @@ namespace PhoneInput
                 float t = (float)((elapsed - FadeInMs - _holdDuration) / FadeOutMs);
                 float eased = t * t;
                 alpha = 1f - eased;
-                offsetY = -eased * 4f * _scale;
+                offsetY = reduceMotion ? 0f : -eased * 4f * _scale;
             }
             else
             {

@@ -182,13 +182,145 @@ namespace PhoneInput
         public static extern bool SetForegroundWindow(IntPtr hWnd);
 
         [DllImport("user32.dll")]
+        public static extern IntPtr SetFocus(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool BringWindowToTop(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+        [DllImport("kernel32.dll")]
+        public static extern uint GetCurrentThreadId();
+
+        [DllImport("kernel32.dll")]
+        public static extern uint GetCurrentProcessId();
+
+        public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+        public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+        public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, out int pvParam, uint fWinIni);
+
+        public const int GWL_EXSTYLE = -20;
+        public const int WS_EX_LAYERED = 0x00080000;
+        public const int WS_EX_TOOLWINDOW = 0x00000080;
+        public const uint LWA_ALPHA = 0x00000002;
+        public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+
+        // Windows "Show animations in Windows" accessibility switch. When off, UI
+        // transitions should be skipped rather than merely shortened.
+        public static bool AnimationsEnabled
+        {
+            get
+            {
+                try
+                {
+                    int enabled = 1;
+                    if (SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, out enabled, 0))
+                    {
+                        return enabled != 0;
+                    }
+                }
+                catch (Exception) { }
+                return true;
+            }
+        }
+
+        // Make a popup window the real foreground window so it receives keyboard
+        // input. The calling process just handled the mouse click that opened the
+        // menu, which satisfies the foreground lock; AttachThreadInput is a fallback
+        // for shells that still hold focus on another thread.
+        public static bool ForceForegroundWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd))
+            {
+                return false;
+            }
+            IntPtr current = GetForegroundWindow();
+            if (current == hwnd)
+            {
+                return true;
+            }
+            SetForegroundWindow(hwnd);
+            BringWindowToTop(hwnd);
+            if (GetForegroundWindow() == hwnd)
+            {
+                return true;
+            }
+
+            uint pid;
+            uint currentThread = GetCurrentThreadId();
+            uint foregroundThread = current != IntPtr.Zero ? GetWindowThreadProcessId(current, out pid) : 0;
+            if (foregroundThread != 0 && foregroundThread != currentThread)
+            {
+                AttachThreadInput(currentThread, foregroundThread, true);
+                try
+                {
+                    SetForegroundWindow(hwnd);
+                    BringWindowToTop(hwnd);
+                    SetFocus(hwnd);
+                }
+                finally
+                {
+                    AttachThreadInput(currentThread, foregroundThread, false);
+                }
+            }
+            if (GetForegroundWindow() != hwnd)
+            {
+                SetForegroundWindow(hwnd);
+                BringWindowToTop(hwnd);
+            }
+            return GetForegroundWindow() == hwnd;
+        }
+
+        [DllImport("user32.dll")]
         public static extern bool ShowWindow(IntPtr hWnd, int cmdShow);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+        public const uint SWP_NOSIZE = 0x0001;
+        public const uint SWP_NOMOVE = 0x0002;
+        public const uint SWP_NOZORDER = 0x0004;
+        public const uint SWP_NOACTIVATE = 0x0010;
+        public const uint SWP_NOOWNERZORDER = 0x0200;
+
+        public static void MoveWindowTo(IntPtr handle, int x, int y)
+        {
+            if (handle == IntPtr.Zero)
+            {
+                return;
+            }
+            SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern IntPtr FindWindow(string className, string windowName);
 
         [DllImport("user32.dll")]
         public static extern bool DestroyIcon(IntPtr hIcon);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowVisible(IntPtr hWnd);
 
         [DllImport("user32.dll")]
         public static extern uint MapVirtualKey(uint code, uint mapType);

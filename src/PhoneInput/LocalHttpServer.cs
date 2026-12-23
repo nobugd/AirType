@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -57,6 +58,7 @@ namespace PhoneInput
         private readonly int _port;
         private volatile bool _disposed;
         private int _activeClients;
+        private long _lastClientActivityTimestamp = -1;
 
         public LocalHttpServer(int preferredPort, Func<string> tokenProvider, Func<string, bool, SendResult> sendHandler,
             Func<SyncRequest, SyncResult> syncHandler)
@@ -105,6 +107,30 @@ namespace PhoneInput
         public int Port
         {
             get { return _port; }
+        }
+
+        public long LastClientActivityTimestamp
+        {
+            get { return Interlocked.Read(ref _lastClientActivityTimestamp); }
+        }
+
+        public void ResetClientActivity()
+        {
+            Interlocked.Exchange(ref _lastClientActivityTimestamp, -1);
+        }
+
+        private void MarkClientActivity(string token)
+        {
+            if (string.IsNullOrEmpty(token))
+            {
+                return;
+            }
+            string expected = _tokenProvider == null ? null : _tokenProvider();
+            if (string.IsNullOrEmpty(expected) || !string.Equals(token, expected, StringComparison.Ordinal))
+            {
+                return;
+            }
+            Interlocked.Exchange(ref _lastClientActivityTimestamp, Stopwatch.GetTimestamp());
         }
 
         public void Dispose()
@@ -359,6 +385,10 @@ namespace PhoneInput
             {
                 if (!isPost) { SendApiError(stream, 405, "请求方法不支持。"); return; }
                 if (!IsAuthorized(headers)) { SendApiError(stream, 401, "二维码已失效，请重新扫描电脑上的二维码。"); return; }
+                if (!OriginAllowed(headers)) { SendApiError(stream, 403, "不允许的请求来源。"); return; }
+                string pingToken;
+                headers.TryGetValue("x-token", out pingToken);
+                MarkClientActivity(pingToken);
                 SendJson(stream, 200, "{\"ok\":true}");
                 return;
             }
@@ -394,6 +424,9 @@ namespace PhoneInput
                 bool pressEnter = headers.TryGetValue("x-press-enter", out pressHeader) &&
                     string.Equals(pressHeader, "1", StringComparison.Ordinal);
 
+                string sendToken;
+                headers.TryGetValue("x-token", out sendToken);
+                MarkClientActivity(sendToken);
                 SendResult result;
                 try
                 {
@@ -461,6 +494,9 @@ namespace PhoneInput
                     }
                 }
 
+                string syncToken;
+                headers.TryGetValue("x-token", out syncToken);
+                MarkClientActivity(syncToken);
                 SyncResult result;
                 try
                 {
