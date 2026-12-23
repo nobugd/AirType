@@ -36,7 +36,6 @@ namespace PhoneInput
         private readonly Icon _trayIconImage;
         private readonly string _uiFamily;
         private readonly Font _fMenu;
-        private readonly Font _fMenuBold;
 
         private WebView2 _webView;
         private bool _webReady;
@@ -89,7 +88,6 @@ namespace PhoneInput
 
             _uiFamily = PickUIFamily();
             _fMenu = new Font(_uiFamily, 10.5f, FontStyle.Regular, GraphicsUnit.Point);
-            _fMenuBold = new Font(_uiFamily, 10.5f, FontStyle.Bold, GraphicsUnit.Point);
 
             _formIcon = AppIcon.CreateIcon(Math.Max(16, (int)Math.Round(32f * _scale)));
             Icon = _formIcon;
@@ -747,7 +745,6 @@ namespace PhoneInput
             ContextMenuStrip menu = CreateStyledMenu();
 
             ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻打");
-            openItem.Font = _fMenuBold;
             openItem.Click += delegate { RestoreFromTray(); };
 
             ToolStripMenuItem copyItem = new ToolStripMenuItem("复制扫码链接");
@@ -867,7 +864,6 @@ namespace PhoneInput
             ContextMenuStrip menu = CreateStyledMenu();
 
             ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻打");
-            openItem.Font = _fMenuBold;
             openItem.Click += delegate { RestoreFromTray(); };
 
             ToolStripMenuItem copyItem = new ToolStripMenuItem("复制扫码链接");
@@ -1016,10 +1012,6 @@ namespace PhoneInput
             if (_fMenu != null)
             {
                 try { _fMenu.Dispose(); } catch (Exception) { }
-            }
-            if (_fMenuBold != null)
-            {
-                try { _fMenuBold.Dispose(); } catch (Exception) { }
             }
             if (_trayIconImage != null)
             {
