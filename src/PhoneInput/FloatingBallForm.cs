@@ -6,6 +6,7 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace PhoneInput
@@ -136,6 +137,12 @@ namespace PhoneInput
         private Point _dragStartCursor;
         private Point _dragStartLocation;
         private int _status;
+
+        // Opaque content bounds of the last drawn pet frame, used to anchor the
+        // popup menu to what the user actually sees rather than the window box.
+        private Bitmap _lastPetSprite;
+        private Rectangle _lastLuckyCell;
+        private readonly Dictionary<Bitmap, RectangleF> _opaqueFractions = new Dictionary<Bitmap, RectangleF>();
 
         // Full-body cat animation state
         private string _loadedSpritePrefix;
@@ -502,11 +509,12 @@ namespace PhoneInput
             Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
             Size preferred = menu.GetPreferredSize(Size.Empty);
             Rectangle target = PlacePopup(area, preferred);
+            Rectangle petContent = PetVisualScreenBounds();
             GlassContextMenuStrip glass = menu as GlassContextMenuStrip;
             if (glass != null && !glass.IsDisposed)
             {
-                glass.OpenAnchor = Bounds;
-                glass.AvoidBounds = Bounds;
+                glass.OpenAnchor = petContent;
+                glass.AvoidBounds = petContent;
             }
             _preservePreviousOnOpening = true;
             try
@@ -545,7 +553,7 @@ namespace PhoneInput
 
         private Rectangle PlacePopup(Rectangle area, Size menuSize)
         {
-            Rectangle pet = Bounds;
+            Rectangle pet = PetVisualScreenBounds();
             int dpiGap = (int)Math.Round(8f * _scale);
             int edgePad = (int)Math.Round(4f * _scale);
             int w = Math.Max(1, menuSize.Width);
@@ -787,6 +795,9 @@ namespace PhoneInput
 
         private void DisposePetSprites()
         {
+            _opaqueFractions.Clear();
+            _lastPetSprite = null;
+            _lastLuckyCell = Rectangle.Empty;
             if (_luckyAtlas != null) { _luckyAtlas.Dispose(); _luckyAtlas = null; }
             if (_petIdle != null) { _petIdle.Dispose(); _petIdle = null; }
             if (_petPlayBlink != null) { _petPlayBlink.Dispose(); _petPlayBlink = null; }
@@ -1669,6 +1680,7 @@ namespace PhoneInput
                 DrawCat(g);
                 return;
             }
+            _lastPetSprite = sprite;
 
             float cx = PetLogicalWidth / 2f;
             float baseY = PetLogicalHeight - 10f;
@@ -1703,6 +1715,7 @@ namespace PhoneInput
             row = Math.Max(0, Math.Min(10, row));
             col = Math.Max(0, Math.Min(7, col));
             Rectangle source = new Rectangle(col * 192, row * 208, 192, 208);
+            _lastLuckyCell = source;
             g.DrawImage(_luckyAtlas, destination, source, GraphicsUnit.Pixel);
         }
 
@@ -1995,6 +2008,116 @@ namespace PhoneInput
             {
                 g.Restore(state);
             }
+        }
+
+        // Screen-space bounds of the pet's opaque pixels: the window is mostly
+        // transparent margin, so menus anchored to Bounds float far from the cat.
+        private Rectangle PetVisualScreenBounds()
+        {
+            Rectangle window = Bounds;
+            if (!IsPetMode)
+            {
+                return window;
+            }
+
+            RectangleF destination;
+            RectangleF fraction;
+            if (_mode == FloatingBallMode.Lucky)
+            {
+                if (_luckyAtlas == null || _lastLuckyCell.Width <= 0)
+                {
+                    return window;
+                }
+                float luckyHeight = 69f;
+                float luckyWidth = luckyHeight * 192f / 208f;
+                destination = new RectangleF(PetLogicalWidth / 2f - luckyWidth / 2f,
+                    PetLogicalHeight - 10f - luckyHeight, luckyWidth, luckyHeight);
+                fraction = OpaqueFraction(_luckyAtlas, _lastLuckyCell);
+            }
+            else
+            {
+                Bitmap sprite = _lastPetSprite ?? _petIdle;
+                if (sprite == null)
+                {
+                    return window;
+                }
+                destination = new RectangleF(PetLogicalWidth / 2f - 46f, PetLogicalHeight - 10f - 69f, 92f, 69f);
+                fraction = OpaqueFraction(sprite, new Rectangle(0, 0, sprite.Width, sprite.Height));
+            }
+
+            RectangleF content = new RectangleF(
+                destination.X + destination.Width * fraction.X,
+                destination.Y + destination.Height * fraction.Y,
+                destination.Width * fraction.Width,
+                destination.Height * fraction.Height);
+
+            // Mirror the draw transform in RenderPetCat: scale around the logical center.
+            float scale = EffectiveScale * _visualScale;
+            float cx = CurrentLogicalWidth / 2f;
+            float cy = CurrentLogicalHeight / 2f;
+            RectangleF screen = new RectangleF(
+                window.Left + cx + (content.X - cx) * scale,
+                window.Top + cy + (content.Y - cy) * scale,
+                content.Width * scale,
+                content.Height * scale);
+            Rectangle rounded = Rectangle.Round(screen);
+            return rounded.Width > 0 && rounded.Height > 0 ? rounded : window;
+        }
+
+        // Normalized bounds of pixels with meaningful alpha inside source, cached
+        // per bitmap because the pet redraws many times a second.
+        private RectangleF OpaqueFraction(Bitmap bitmap, Rectangle source)
+        {
+            RectangleF cached;
+            if (_opaqueFractions.TryGetValue(bitmap, out cached))
+            {
+                return cached;
+            }
+            RectangleF result = new RectangleF(0f, 0f, 1f, 1f);
+            try
+            {
+                source.Intersect(new Rectangle(0, 0, bitmap.Width, bitmap.Height));
+                if (source.Width > 0 && source.Height > 0)
+                {
+                    BitmapData data = bitmap.LockBits(source, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                    try
+                    {
+                        int minX = source.Width;
+                        int minY = source.Height;
+                        int maxX = -1;
+                        int maxY = -1;
+                        for (int y = 0; y < source.Height; y++)
+                        {
+                            IntPtr row = new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride);
+                            for (int x = 0; x < source.Width; x++)
+                            {
+                                if (Marshal.ReadByte(row, x * 4 + 3) >= 16)
+                                {
+                                    if (x < minX) minX = x;
+                                    if (x > maxX) maxX = x;
+                                    if (y < minY) minY = y;
+                                    if (y > maxY) maxY = y;
+                                }
+                            }
+                        }
+                        if (maxX >= minX && maxY >= minY)
+                        {
+                            result = new RectangleF(
+                                (float)minX / source.Width,
+                                (float)minY / source.Height,
+                                (float)(maxX - minX + 1) / source.Width,
+                                (float)(maxY - minY + 1) / source.Height);
+                        }
+                    }
+                    finally
+                    {
+                        bitmap.UnlockBits(data);
+                    }
+                }
+            }
+            catch (Exception) { }
+            _opaqueFractions[bitmap] = result;
+            return result;
         }
 
         private RectangleF VisualBounds()
