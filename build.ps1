@@ -1,6 +1,6 @@
 ﻿#requires -version 5.1
 <#
-轻打（PhoneInput）构建脚本
+轻语 AirType（PhoneInput）构建脚本
 
 环境要求：
   - Windows（x64）
@@ -24,7 +24,7 @@
 用法（在项目根目录执行）：
   powershell -ExecutionPolicy Bypass -File .\build.ps1
 
-注意：构建前请先退出正在运行的轻打（托盘 / 悬浮球右键“退出轻打”），
+注意：构建前请先退出正在运行的轻语（托盘 / 悬浮球右键“退出轻语”），
       否则 dist 下的文件被占用会导致复制或覆盖失败。
 #>
 [CmdletBinding()]
@@ -98,7 +98,25 @@ try {
         "/resource:$(Join-Path $mobileDir 'app.js'),PhoneInput.mobile.app.js",
         "/resource:$(Join-Path $sourceDir 'web\index.html'),PhoneInput.web.index.html",
         "/resource:$(Join-Path $sourceDir 'web\app.css'),PhoneInput.web.app.css",
-        "/resource:$(Join-Path $sourceDir 'web\app.js'),PhoneInput.web.app.js"
+        "/resource:$(Join-Path $sourceDir 'web\shadows.js'),PhoneInput.web.shadows.js",
+        "/resource:$(Join-Path $sourceDir 'web\app.js'),PhoneInput.web.app.js",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-idle.png'),PhoneInput.sprites.cat-idle.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-play-blink.png'),PhoneInput.sprites.cat-play-blink.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-play-look.png'),PhoneInput.sprites.cat-play-look.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-play-paw.png'),PhoneInput.sprites.cat-play-paw.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-yawn-1.png'),PhoneInput.sprites.cat-yawn-1.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-yawn-2.png'),PhoneInput.sprites.cat-yawn-2.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-sleep-down.png'),PhoneInput.sprites.cat-sleep-down.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-sleep-1.png'),PhoneInput.sprites.cat-sleep-1.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-sleep-2.png'),PhoneInput.sprites.cat-sleep-2.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-wake.png'),PhoneInput.sprites.cat-wake.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-grab.png'),PhoneInput.sprites.cat-grab.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-grab-2.png'),PhoneInput.sprites.cat-grab-2.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-grab-3.png'),PhoneInput.sprites.cat-grab-3.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-peek.png'),PhoneInput.sprites.cat-peek.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-perk.png'),PhoneInput.sprites.cat-peek-perk.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-bottom-perk.png'),PhoneInput.sprites.cat-peek-bottom-perk.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-bottom.png'),PhoneInput.sprites.cat-peek-bottom.png"
     )
     $cscArgs += $sources
 

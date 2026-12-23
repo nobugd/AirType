@@ -43,9 +43,14 @@ namespace PhoneInput
 
         private static readonly string CatPreference = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "cat.enabled");
+        private static readonly string AppearancePreference = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "appearance.mode");
+        private static readonly string ThemePreference = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "theme.mode");
         private static readonly string CloseExitPreference = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "close.exit");
-        private bool _catEnabled = File.Exists(CatPreference);
+        private FloatingBallMode _appearance = LoadAppearancePreference();
+        private bool _appleTheme = LoadThemePreference();
         private bool _closeToTray = !File.Exists(CloseExitPreference);
         private bool _allowExit;
         private WindowRim _rim;
@@ -64,8 +69,36 @@ namespace PhoneInput
         private int _sentTotal;
         private readonly List<RecentItem> _recent = new List<RecentItem>();
 
-        private bool _trayHintShown;
         private bool _cleaned;
+
+        private static FloatingBallMode LoadAppearancePreference()
+        {
+            try
+            {
+                if (File.Exists(AppearancePreference))
+                {
+                    string val = File.ReadAllText(AppearancePreference).Trim();
+                    if (string.Equals(val, "petcat", StringComparison.OrdinalIgnoreCase)) return FloatingBallMode.PetCat;
+                    if (string.Equals(val, "cat", StringComparison.OrdinalIgnoreCase)) return FloatingBallMode.CatHead;
+                    return FloatingBallMode.Glass;
+                }
+            }
+            catch (Exception) { }
+            return File.Exists(CatPreference) ? FloatingBallMode.CatHead : FloatingBallMode.Glass;
+        }
+
+        private static bool LoadThemePreference()
+        {
+            try
+            {
+                if (File.Exists(ThemePreference))
+                {
+                    return string.Equals(File.ReadAllText(ThemePreference).Trim(), "apple", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
 
         public MainForm()
         {
@@ -76,8 +109,8 @@ namespace PhoneInput
             MaximizeBox = false;
             MinimizeBox = false;
             KeyPreview = true;
-            BackColor = Theme.Backdrop;
-            Text = "轻打";
+            BackColor = _appleTheme ? Color.FromArgb(245, 245, 247) : Theme.Backdrop;
+            Text = "轻语 AirType";
 
             using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero))
             {
@@ -91,7 +124,8 @@ namespace PhoneInput
             Location = new Point(x, y);
 
             _uiFamily = PickUIFamily();
-            _fMenu = new Font(_uiFamily, 10.5f, FontStyle.Regular, GraphicsUnit.Point);
+            _fMenu = new Font(_uiFamily, 10f, FontStyle.Regular, GraphicsUnit.Point);
+            AppMenuRenderer.AppleTheme = _appleTheme;
 
             _formIcon = AppIcon.CreateIcon(Math.Max(16, (int)Math.Round(32f * _scale)));
             Icon = _formIcon;
@@ -99,7 +133,7 @@ namespace PhoneInput
             _trayMenu = BuildTrayMenu();
             _trayIcon = new NotifyIcon();
             _trayIcon.Icon = _trayIconImage;
-            _trayIcon.Text = "轻打 · 正在运行";
+            _trayIcon.Text = "轻语 AirType · 正在运行";
             _trayIcon.ContextMenuStrip = _trayMenu;
             _trayIcon.Visible = true;
             _trayIcon.MouseClick += delegate(object sender, MouseEventArgs e)
@@ -129,6 +163,7 @@ namespace PhoneInput
         {
             base.OnShown(e);
             _rim = new WindowRim();
+            _rim.SetTheme(_appleTheme);
             _rim.Show(this);
             _rim.Draw(this, _scale);
             EnsureBall();
@@ -193,7 +228,7 @@ namespace PhoneInput
 
                 WebView2 view = new WebView2();
                 view.Dock = DockStyle.Fill;
-                view.DefaultBackgroundColor = Theme.Backdrop;
+                view.DefaultBackgroundColor = _appleTheme ? Color.FromArgb(245, 245, 247) : Theme.Backdrop;
                 Controls.Add(view);
                 _webView = view;
 
@@ -235,7 +270,7 @@ namespace PhoneInput
             catch (Exception ex)
             {
                 if (Disposing || IsDisposed) return;
-                MessageBox.Show(this, "无法打开轻打界面，请检查 Microsoft Edge WebView2 运行时。\n\n" + ex.Message,
+                MessageBox.Show(this, "无法打开轻语界面，请检查 Microsoft Edge WebView2 运行时。\n\n" + ex.Message,
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 ExitApplication();
             }
@@ -260,7 +295,9 @@ namespace PhoneInput
         {
             string html = ReadResource("PhoneInput.web.index.html");
             string css = ReadResource("PhoneInput.web.app.css");
-            string js = ReadResource("PhoneInput.corners.js") + "\n" + ReadResource("PhoneInput.web.app.js");
+            string js = ReadResource("PhoneInput.corners.js") + "\n" +
+                ReadResource("PhoneInput.web.shadows.js") + "\n" +
+                ReadResource("PhoneInput.web.app.js");
             return html.Replace("/*__CSS__*/", css).Replace("/*__JS__*/", js);
         }
 
@@ -295,6 +332,9 @@ namespace PhoneInput
                     break;
                 case "switch":
                     SwitchNetworkByAddress(ExtractJsonString(json, "address"));
+                    break;
+                case "theme":
+                    SetTheme(string.Equals(ExtractJsonString(json, "theme"), "apple", StringComparison.OrdinalIgnoreCase));
                     break;
             }
         }
@@ -424,6 +464,7 @@ namespace PhoneInput
             StringBuilder sb = new StringBuilder(1024);
             sb.Append('{');
             sb.Append("\"type\":\"state\",");
+            sb.Append("\"theme\":").Append(JsonString(_appleTheme ? "apple" : "aurora")).Append(',');
             sb.Append("\"serviceError\":").Append(JsonString(_serviceError)).Append(',');
             sb.Append("\"starting\":").Append(_starting ? "true" : "false").Append(',');
             sb.Append("\"serviceReady\":").Append(_serviceReady ? "true" : "false").Append(',');
@@ -718,15 +759,9 @@ namespace PhoneInput
             Hide();
             ShowInTaskbar = false;
 
-            if (!_trayHintShown)
+            if (_ball != null && !_ball.IsDisposed && _ball.Visible)
             {
-                _trayHintShown = true;
-                try
-                {
-                    _trayIcon.ShowBalloonTip(2600, "轻打还在后台运行",
-                        "手机扫码发送不受影响。单击托盘图标可重新打开窗口。", ToolTipIcon.None);
-                }
-                catch (Exception) { }
+                _ball.ShowBubble("已收起至后台，点我随时回来", false, 2300);
             }
         }
 
@@ -777,7 +812,7 @@ namespace PhoneInput
         {
             ContextMenuStrip menu = CreateStyledMenu();
 
-            ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻打");
+            ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻语");
             openItem.Click += delegate { RestoreFromTray(); };
 
             ToolStripMenuItem copyItem = new ToolStripMenuItem("复制扫码链接");
@@ -797,7 +832,7 @@ namespace PhoneInput
                 }
             };
 
-            ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻打");
+            ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻语");
             exitItem.Tag = AppMenuRenderer.DangerTag;
             exitItem.ForeColor = Theme.MenuDanger;
             exitItem.Click += delegate { ExitApplication(); };
@@ -827,7 +862,8 @@ namespace PhoneInput
                 return;
             }
 
-            _ball = new FloatingBallForm(RestoreFromTray, _catEnabled);
+            _ball = new FloatingBallForm(RestoreFromTray, _appearance, _uiFamily);
+            _ball.SetTheme(_appleTheme);
             _ball.PopupMenu = BuildBallMenu();
 
             int gap = (int)Math.Round(14f * _scale);
@@ -861,15 +897,19 @@ namespace PhoneInput
             ContextMenuStrip choices = CreateStyledMenu();
             choices.ShowCheckMargin = true;
             ToolStripMenuItem glass = new ToolStripMenuItem("玻璃球");
-            ToolStripMenuItem cat = new ToolStripMenuItem("小猫");
-            glass.Click += delegate { SetAppearance(false); };
-            cat.Click += delegate { SetAppearance(true); };
+            ToolStripMenuItem cat = new ToolStripMenuItem("小猫头像");
+            ToolStripMenuItem petCat = new ToolStripMenuItem("趴趴猫（动态全身）");
+            glass.Click += delegate { SetAppearance(FloatingBallMode.Glass); };
+            cat.Click += delegate { SetAppearance(FloatingBallMode.CatHead); };
+            petCat.Click += delegate { SetAppearance(FloatingBallMode.PetCat); };
             choices.Items.Add(glass);
             choices.Items.Add(cat);
+            choices.Items.Add(petCat);
             choices.Opening += delegate
             {
-                glass.Checked = !_catEnabled;
-                cat.Checked = _catEnabled;
+                glass.Checked = _appearance == FloatingBallMode.Glass;
+                cat.Checked = _appearance == FloatingBallMode.CatHead;
+                petCat.Checked = _appearance == FloatingBallMode.PetCat;
             };
             appearance.DropDown = choices;
             return appearance;
@@ -915,19 +955,61 @@ namespace PhoneInput
             catch (UnauthorizedAccessException) { NotifyUser("关闭行为已切换，但无法保存偏好", true); }
         }
 
-        private void SetAppearance(bool cat)
+        private void SetTheme(bool appleTheme)
         {
-            if (_catEnabled == cat) return;
-            _catEnabled = cat;
-            _ball.SetAppearance(cat);
+            if (_appleTheme == appleTheme) return;
+            _appleTheme = appleTheme;
+            AppMenuRenderer.AppleTheme = _appleTheme;
+            SyncMenuTheme(_trayMenu);
+            if (_ball != null && !_ball.IsDisposed)
+            {
+                SyncMenuTheme(_ball.PopupMenu);
+            }
+            Color bg = _appleTheme ? Color.FromArgb(245, 245, 247) : Theme.Backdrop;
+            BackColor = bg;
+            if (_webView != null && !_webView.IsDisposed)
+            {
+                _webView.DefaultBackgroundColor = bg;
+            }
+            if (_rim != null && !_rim.IsDisposed)
+            {
+                _rim.SetTheme(_appleTheme);
+                _rim.Draw(this, _scale);
+            }
+            if (_ball != null && !_ball.IsDisposed)
+            {
+                _ball.SetTheme(_appleTheme);
+            }
             try
             {
-                if (cat)
+                Directory.CreateDirectory(Path.GetDirectoryName(ThemePreference));
+                File.WriteAllText(ThemePreference, _appleTheme ? "apple" : "aurora");
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private void SetAppearance(FloatingBallMode mode)
+        {
+            if (_appearance == mode) return;
+            _appearance = mode;
+            if (_ball != null && !_ball.IsDisposed)
+            {
+                _ball.SetAppearance(mode);
+            }
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(AppearancePreference));
+                string val = mode == FloatingBallMode.PetCat ? "petcat" : (mode == FloatingBallMode.CatHead ? "cat" : "glass");
+                File.WriteAllText(AppearancePreference, val);
+                if (mode == FloatingBallMode.CatHead)
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(CatPreference));
                     File.WriteAllText(CatPreference, string.Empty);
                 }
-                else if (File.Exists(CatPreference)) File.Delete(CatPreference);
+                else if (File.Exists(CatPreference))
+                {
+                    File.Delete(CatPreference);
+                }
             }
             catch (IOException) { NotifyUser("外观已切换，无法保存偏好", true); }
             catch (UnauthorizedAccessException) { NotifyUser("外观已切换，无法保存偏好", true); }
@@ -937,7 +1019,7 @@ namespace PhoneInput
         {
             ContextMenuStrip menu = CreateStyledMenu();
 
-            ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻打");
+            ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻语");
             openItem.Click += delegate { RestoreFromTray(); };
 
             ToolStripMenuItem copyItem = new ToolStripMenuItem("复制扫码链接");
@@ -955,7 +1037,7 @@ namespace PhoneInput
                 }
             };
 
-            ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻打");
+            ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻语");
             exitItem.Tag = AppMenuRenderer.DangerTag;
             exitItem.ForeColor = Theme.MenuDanger;
             exitItem.Click += delegate { ExitApplication(); };
@@ -1000,13 +1082,38 @@ namespace PhoneInput
                 catch (Exception) { }
             }
 
-            if (!Visible && _trayIcon != null)
+            if (!Visible)
             {
-                try
+                if (_ball != null && !_ball.IsDisposed && _ball.Visible)
                 {
-                    _trayIcon.ShowBalloonTip(1800, "轻打", message, ToolTipIcon.None);
+                    _ball.ShowBubble(message, error, error ? 3400 : 2200);
                 }
-                catch (Exception) { }
+                else if (_trayIcon != null)
+                {
+                    try
+                    {
+                        _trayIcon.ShowBalloonTip(1800, "轻语 AirType", message, ToolTipIcon.None);
+                    }
+                    catch (Exception) { }
+                }
+            }
+        }
+
+        private static void SyncMenuTheme(ToolStrip menu)
+        {
+            GlassContextMenuStrip glass = menu as GlassContextMenuStrip;
+            if (glass != null && !glass.IsDisposed)
+            {
+                glass.SyncPalette();
+            }
+            if (menu == null || menu.IsDisposed) return;
+            for (int i = 0; i < menu.Items.Count; i++)
+            {
+                ToolStripMenuItem item = menu.Items[i] as ToolStripMenuItem;
+                if (item != null && item.HasDropDownItems)
+                {
+                    SyncMenuTheme(item.DropDown);
+                }
             }
         }
 

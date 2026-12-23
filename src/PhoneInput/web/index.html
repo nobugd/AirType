@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="aurora">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>轻打</title>
+  <title>轻语 AirType</title>
   <style>
 /*__CSS__*/
   </style>
@@ -26,14 +26,46 @@
     </g>
   </svg>
   <header id="titlebar">
-    <div class="mark" data-radius="10" aria-hidden="true"></div>
-    <strong>轻打</strong>
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <defs>
+          <linearGradient id="logoCrease" x1="11" y1="25" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#102c7a"/><stop offset="1" stop-color="#254ac2"/>
+          </linearGradient>
+          <linearGradient id="logoUpper" x1="3.4" y1="17" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#0071e3"/><stop offset="1" stop-color="#38bdf8"/>
+          </linearGradient>
+          <linearGradient id="logoRight" x1="15.2" y1="26.8" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#2563eb"/><stop offset="1" stop-color="#7dd3fc"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#logoCrease)" d="M11.4 18.2 27.6 5.4 15.2 21.6 11.4 24.8Z"/>
+        <path fill="url(#logoUpper)" d="M3.4 14.8C9.8 11.2 18.2 7.6 27.6 5.4 21.2 11.2 15.8 15.2 11.4 18.2 8.2 16.9 5.6 15.9 3.4 14.8Z"/>
+        <path fill="url(#logoRight)" d="M15.2 21.6C19.6 16.2 23.6 11 27.6 5.4 24.4 14.6 21 21.2 17.8 26.8Z"/>
+        <path stroke="#ffffff" stroke-opacity=".55" stroke-width=".6" stroke-linecap="round" d="M11.8 17.9 26.9 6"/>
+      </svg>
+    </div>
+    <div class="brand-lockup">
+      <strong>轻语</strong>
+      <span class="brand-sub">AirType</span>
+    </div>
     <div id="status" role="status">正在启动</div>
-    <button id="help" title="使用帮助" aria-label="使用帮助" aria-expanded="false" aria-controls="guide">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.1a2.7 2.7 0 1 1 4.1 2.3c-1.2.8-1.5 1.1-1.5 2.3M12 16.8v.1"/></svg>
-    </button>
-    <button id="btnMin" title="最小化到托盘" aria-label="最小化到托盘"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-    <button id="btnClose" title="关闭" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div class="toolbar-actions">
+      <button id="themeBtn" title="切换视觉风格（晴空 / Apple 极简）" aria-label="切换视觉风格">
+        <svg class="icon-to-apple" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3.2"/><path d="M9.5 4.5v15"/><path d="M6.2 8.5h1M6.2 11.5h1"/></svg>
+        <svg class="icon-to-aurora" viewBox="0 0 24 24"><path d="M12 3.5 13.7 8.3 18.5 10l-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7Z"/><path d="M18.2 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/></svg>
+      </button>
+      <button id="help" title="使用帮助" aria-label="使用帮助" aria-expanded="false" aria-controls="guide">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M9.7 9.4a2.4 2.4 0 1 1 3.7 2c-1 .65-1.4 1.05-1.4 2.1"/><circle cx="12" cy="16.5" r=".7" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <span class="toolbar-sep" aria-hidden="true"></span>
+      <button id="btnMin" title="最小化到后台" aria-label="最小化到后台">
+        <svg viewBox="0 0 24 24"><path d="M6.5 12h11"/></svg>
+      </button>
+      <button id="btnClose" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 24 24"><path d="M7.5 7.5 16.5 16.5M16.5 7.5 7.5 16.5"/></svg>
+      </button>
+    </div>
   </header>
   <main>
     <section class="pair">
@@ -67,6 +99,13 @@
             <path d="M76 46v26" stroke="#1675eb" stroke-width="4" stroke-linecap="round"/>
           </g>
         </svg>
+        <svg class="apple-glyph" viewBox="0 0 64 52" aria-hidden="true">
+          <rect x="4" y="8" width="22" height="36" rx="5" stroke="currentColor" stroke-width="2" fill="none"/>
+          <path d="M12 39h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path d="M31 26h10m-3.5-3.5L41 26l-3.5 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <rect x="44" y="12" width="16" height="28" rx="3.5" stroke="currentColor" stroke-width="2" fill="none"/>
+          <path d="M48 22h8M48 27h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
         <strong>暂无发送记录</strong>
         <p>从手机发送后，这里会显示最近 5 条内容</p>
       </div>
@@ -81,15 +120,55 @@
     </button>
     <div class="hint"><svg viewBox="0 0 24 24"><path d="M8 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8m8-16h-2a2 2 0 0 0-2 2m4 14h-2a2 2 0 0 1-2-2M9 12h6"/></svg>先在电脑上点选输入框，再用手机发送</div>
   </footer>
-  <aside class="glass popover" id="guide" data-radius="18" hidden>
-    <strong>如何使用轻打</strong>
-    <p>扫码后，在电脑上点选输入框。点手机键盘的麦克风口述，确认文字后发送，内容就会出现在电脑光标处。</p>
-    <p>手机打不开页面？请确认两台设备在同一局域网，允许轻打通过专用网络防火墙，并检查左下角的网络地址。</p>
-    <p>仅向信任的设备分享链接。刷新二维码后，旧链接立即失效。</p>
+  <aside class="glass popover" id="guide" data-radius="18" aria-hidden="true">
+    <div class="popover-head">
+      <div class="popover-title">
+        <strong>使用轻语 AirType</strong>
+        <span class="popover-badge">局域网直连</span>
+      </div>
+      <button class="popover-close" type="button" aria-label="关闭帮助">
+        <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>
+      </button>
+    </div>
+    <div class="guide-steps">
+      <div class="guide-step">
+        <span class="step-num">1</span>
+        <div>
+          <b>扫码打开输入页</b>
+          <p>确保手机与电脑在同一 Wi-Fi，扫码即可直接打开，无需安装 App。</p>
+        </div>
+      </div>
+      <div class="guide-step">
+        <span class="step-num">2</span>
+        <div>
+          <b>点选输入框并发送</b>
+          <p>在电脑上点击目标输入框，用手机键盘语音口述或打字，确认后一键发送到光标处。</p>
+        </div>
+      </div>
+      <div class="guide-step">
+        <span class="step-num">3</span>
+        <div>
+          <b>连接与隐私说明</b>
+          <p>若手机无法打开，请检查防火墙与左下角网络地址；刷新二维码后旧链接立即失效。</p>
+        </div>
+      </div>
+    </div>
   </aside>
-  <div class="glass popover" id="networkPopover" data-radius="18" hidden></div>
-  <div id="toast" role="status"></div>
-  <div id="recentTip" role="tooltip" aria-hidden="true"></div>
+  <div class="glass popover" id="networkPopover" data-radius="18" aria-hidden="true">
+    <div class="popover-head popover-head-compact">
+      <span class="popover-section-label">选择局域网地址</span>
+    </div>
+    <div id="networkList"></div>
+  </div>
+  <div id="toast" role="status">
+    <svg class="toast-icon toast-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.3 2.3 4.8-5"/></svg>
+    <svg class="toast-icon toast-err" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16v.1"/></svg>
+    <span id="toastText"></span>
+  </div>
+  <div id="recentTip" role="tooltip" aria-hidden="true">
+    <div class="tip-head"><span>完整内容</span><span class="tip-hint">点击复制</span></div>
+    <div id="recentTipText"></div>
+  </div>
   <script>
 /*__JS__*/
   </script>

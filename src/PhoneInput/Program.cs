@@ -17,7 +17,7 @@ namespace PhoneInput
             {
                 if (!createdNew)
                 {
-                    IntPtr target = NativeMethods.FindWindow(null, "轻打");
+                    IntPtr target = NativeMethods.FindWindow(null, "轻语 AirType");
                     if (target == IntPtr.Zero)
                     {
                         target = new IntPtr(unchecked((int)NativeMethods.HWND_BROADCAST));
@@ -32,8 +32,8 @@ namespace PhoneInput
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.ThreadException += delegate(object sender, ThreadExceptionEventArgs e)
                 {
-                    MessageBox.Show("轻打遇到了一点问题，需要关闭。\n\n" + e.Exception.Message,
-                        "轻打", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("轻语遇到了一点问题，需要关闭。\n\n" + e.Exception.Message,
+                        "轻语 AirType", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     Application.Exit();
                 };
 

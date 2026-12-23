@@ -5,14 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#eff7ff">
   <meta name="format-detection" content="telephone=no">
-  <title>轻打 · 发送到电脑</title>
+  <title>轻语 AirType · 发送到电脑</title>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
   <main class="shell" id="shell">
     <header>
-      <div class="mark" data-radius="10" aria-hidden="true"></div>
-      <strong>轻打</strong>
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <defs>
+            <linearGradient id="mCrease" x1="11" y1="25" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse"><stop stop-color="#102c7a"/><stop offset="1" stop-color="#254ac2"/></linearGradient>
+            <linearGradient id="mUpper" x1="3.4" y1="17" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse"><stop stop-color="#0071e3"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+            <linearGradient id="mRight" x1="15.2" y1="26.8" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse"><stop stop-color="#2563eb"/><stop offset="1" stop-color="#7dd3fc"/></linearGradient>
+          </defs>
+          <path fill="url(#mCrease)" d="M11.4 18.2 27.6 5.4 15.2 21.6 11.4 24.8Z"/>
+          <path fill="url(#mUpper)" d="M3.4 14.8C9.8 11.2 18.2 7.6 27.6 5.4 21.2 11.2 15.8 15.2 11.4 18.2 8.2 16.9 5.6 15.9 3.4 14.8Z"/>
+          <path fill="url(#mRight)" d="M15.2 21.6C19.6 16.2 23.6 11 27.6 5.4 24.4 14.6 21 21.2 17.8 26.8Z"/>
+          <path stroke="#ffffff" stroke-opacity=".55" stroke-width=".6" stroke-linecap="round" d="M11.8 17.9 26.9 6"/>
+        </svg>
+      </div>
+      <strong>轻语</strong>
+      <span class="brand-sub">AirType</span>
       <div id="conn" role="status" data-state="checking"><span id="conn-text">连接中</span></div>
     </header>
     <section class="intro">
@@ -36,7 +49,19 @@
   </main>
   <section id="fatal" role="alert" hidden>
     <div class="glass fatal-card" data-radius="26">
-      <div class="mark" data-radius="10" aria-hidden="true"></div>
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <defs>
+            <linearGradient id="mCrease" x1="11" y1="25" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse"><stop stop-color="#102c7a"/><stop offset="1" stop-color="#254ac2"/></linearGradient>
+            <linearGradient id="mUpper" x1="3.4" y1="17" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse"><stop stop-color="#0071e3"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+            <linearGradient id="mRight" x1="15.2" y1="26.8" x2="27.6" y2="5.4" gradientUnits="userSpaceOnUse"><stop stop-color="#2563eb"/><stop offset="1" stop-color="#7dd3fc"/></linearGradient>
+          </defs>
+          <path fill="url(#mCrease)" d="M11.4 18.2 27.6 5.4 15.2 21.6 11.4 24.8Z"/>
+          <path fill="url(#mUpper)" d="M3.4 14.8C9.8 11.2 18.2 7.6 27.6 5.4 21.2 11.2 15.8 15.2 11.4 18.2 8.2 16.9 5.6 15.9 3.4 14.8Z"/>
+          <path fill="url(#mRight)" d="M15.2 21.6C19.6 16.2 23.6 11 27.6 5.4 24.4 14.6 21 21.2 17.8 26.8Z"/>
+          <path stroke="#ffffff" stroke-opacity=".55" stroke-width=".6" stroke-linecap="round" d="M11.8 17.9 26.9 6"/>
+        </svg>
+      </div>
       <h2 id="fatal-title">二维码已失效</h2>
       <p id="fatal-text">请重新扫描电脑上的二维码。</p>
     </div>

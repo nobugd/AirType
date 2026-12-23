@@ -1,11 +1,11 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("轻打")]
+[assembly: AssemblyTitle("轻语 AirType")]
 [assembly: AssemblyDescription("用手机语音输入法向 Windows 光标处发送文字和 AI 提示词")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("")]
-[assembly: AssemblyProduct("轻打 Phone Input")]
+[assembly: AssemblyProduct("轻语 AirType")]
 [assembly: AssemblyCopyright("Copyright © 2026")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]

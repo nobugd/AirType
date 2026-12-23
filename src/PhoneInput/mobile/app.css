@@ -3,6 +3,9 @@
   --muted: #435971;
   --danger: #a82b24;
   --success: #096944;
+  --shadow-1: 0 1px 2px 0 hsl(214 52% 22% / 0.06), 0 4px 10px -2px hsl(214 52% 22% / 0.07);
+  --shadow-2: 0 1px 2px 0 hsl(214 52% 22% / 0.05), 0 5px 12px -3px hsl(214 52% 22% / 0.06), 0 16px 34px -12px hsl(214 52% 22% / 0.09);
+  --shadow-cta: 0 1px 2px 0 hsl(215 90% 34% / 0.12), 0 5px 12px -2px hsl(215 90% 34% / 0.14), 0 12px 24px -6px hsl(215 90% 34% / 0.16);
   font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
   color: #172538;
   -webkit-text-size-adjust: 100%;
@@ -39,17 +42,18 @@ body::before {
 header, #conn, .toolbar, button { display: flex; align-items: center; }
 header { gap: 10px; font-size: 19px; }
 .mark {
-  clip-path: var(--outline);
   width: 32px;
   height: 32px;
-  border-radius: 10px;
-  background: linear-gradient(155deg,#52bfff,#176ff2 70%,#1054cc);
-  box-shadow: inset 0 1px 1px #ffffff85, 0 3px 7px #1a64cb30;
+  background: transparent;
+  box-shadow: none;
   position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  filter: drop-shadow(0 2px 5px hsl(215 80% 35% / 0.22));
 }
-.mark::before, .mark::after { content: ''; position: absolute; border-radius: 4px; background: #fafdff; }
-.mark::before { width: 11px; height: 3px; top: 11px; left: 7px; box-shadow: 0 6px #ffffffac; }
-.mark::after { width: 3px; height: 16px; top: 8px; right: 7px; }
+.mark svg { width: 100%; height: 100%; fill: none; stroke: none; }
+.brand-sub { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; color: var(--blue); background: rgba(7, 94, 203, 0.09); padding: 2px 6px; border-radius: 6px; line-height: 1.2; }
 #conn { margin-left: auto; gap: 8px; color: var(--muted); font-size: 14px; }
 #conn::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 #conn[data-state=online]::before { background: #17aa69; box-shadow: 0 0 0 4px #1bc57820; }
@@ -62,7 +66,7 @@ form { flex: 1; display: flex; flex-direction: column; min-height: 220px; }
   position: relative;
   isolation: isolate;
   border-radius: 26px;
-  box-shadow: 0 1px 4px #21497d0c, 0 20px 40px -18px #36548633;
+  box-shadow: var(--shadow-2);
 }
 .glass::before, .editor::after {
   content: '';
@@ -124,7 +128,7 @@ button:enabled:active { transform: scale(.96); }
   border-radius: 27px;
   background-color: var(--blue);
   color: white;
-  box-shadow: inset 0 1px 1px #ffffff75, 0 6px 16px #185ccb2e;
+  box-shadow: inset 0 1px 1px #ffffff75, var(--shadow-cta);
   font-size: 17px;
   font-weight: 600;
 }

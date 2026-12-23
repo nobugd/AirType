@@ -1,4 +1,4 @@
-# PhoneInput (轻打): voice typing from your phone to your PC
+# AirType (PhoneInput): voice typing from your phone to your PC
 
 [![中文](https://img.shields.io/badge/语言-中文-brightgreen)](README.md) [![English](https://img.shields.io/badge/Language-English-blue)](README_EN.md)
 
@@ -6,35 +6,40 @@
 
 No phone app to install. No PC microphone needed. Your PC's keyboard input method does not need voice support. Both devices only need to be on the same Wi-Fi, and your text never passes through an external server.
 
-![PhoneInput desktop: QR pairing and recent sends, with full text on hover](docs/images/desktop.png)
-![PhoneInput context menu: dark rounded glass, hover highlight, hairline separators and a muted red exit item](docs/images/menu.png)
+![AirType desktop: QR pairing and the full-text card for a recent send](docs/images/desktop-apple.png)
+![AirType lounging cat floating ball and its context menu](docs/images/context-menu.png)
 
-| Phone: dictate, then send | Optional cat floating ball |
+| Phone: dictate, then send | Optional lounging-cat floating ball |
 | --- | --- |
-| <img src="docs/images/phone.png" width="260" alt="PhoneInput mobile page: dictate on the phone and send to the PC"> | <img src="docs/images/cat-ball.png" width="62" alt="PhoneInput's cat floating ball appearance"> |
+| <img src="docs/images/phone.png" width="260" alt="AirType mobile page: dictate on the phone and send to the PC"> | <img src="docs/images/pet-cat.png" width="92" alt="AirType lounging-cat floating ball"> |
 
 > The network address, QR code, send history and sample text in these screenshots are demonstrations. The QR code points to the reserved domain `example.invalid` and does not connect to a real device.
 
-## Why PhoneInput
+## Why AirType
 
-Voice input at a desktop usually means a specific input method, a PC microphone, or a full speech-recognition suite. PhoneInput takes a different route:
+Voice input at a desktop usually means a specific input method, a PC microphone, or a full speech-recognition suite. AirType takes a different route:
 
 - **Use the phone keyboard you already like.** Voice input, punctuation, suggestions and mixed Chinese/English dictation that already exist on iOS and Android keep working.
-- **The PC only types the text.** Your phone turns speech into text first, sends it over the local network, and PhoneInput enters it at the current focus.
+- **The PC only types the text.** Your phone turns speech into text first, sends it over the local network, and AirType enters it at the current focus.
 - **Talk directly to AI.** Put the cursor in ChatGPT, Claude, Cursor, Codex or any chat box on the PC, dictate the question on your phone, then fine-tune with the keyboard after sending.
 - **Works in an office.** Hold the phone near your mouth, or speak quietly: more natural and more private than talking at a desktop. Recognition accuracy depends on your phone keyboard, microphone and network, so glance at the text before sending.
-- **Not tied to one PC input method.** Any Windows text box, Notepad, browser or editor that accepts keyboard text can receive what PhoneInput sends.
+- **Not tied to one PC input method.** Any Windows text box, Notepad, browser or editor that accepts keyboard text can receive what AirType sends.
 
-## Interface
+## Interface and interaction
 
-- Light frosted-glass interface with a unified corner center and continuous curvature transitions.
-- On desktop, pairing and connection controls sit on the left, the 5 most recent sends on the right, and the network address can be switched at the bottom. Recent sends show a compact summary; hover a row or focus it with the keyboard to read the full text.
-- The phone composer makes room for the keyboard, and keeps both focus and keyboard open while sending, without reloading the page.
-- The close button minimizes to the tray by default. Change it to "Exit program" under "Settings" in the context menu; the choice is remembered.
-- The floating ball eases itself away at any of the four screen edges and reveals smoothly on hover. Switch between the glass orb and the cat from "Floating ball appearance"; cat mode shows only the cat with no outer glass circle.
-- Tray and floating-ball menus use a dark rounded glass surface with highlighted hover, lighter separators, and a muted red exit item.
-- The main window is one continuous rounded glass surface with no nested inner frame; its outer edge is supersampled 4× and antialiased per pixel.
-- High-DPI multi-monitor scaling and keyboard operation are supported.
+- **Brand and two themes:** a new origami-bird logo and the AirType wordmark. The title-bar theme button switches between Aurora glass and Apple minimal; the title bar, outer window frame, context menus and floating ball reskin together, and the choice is remembered.
+- **Recent sends:** the right side of the desktop window keeps the 5 most recent sends as compact summaries. Hover a row or focus it with the keyboard to open a full-content card that wraps, scrolls and copies the original text when clicked.
+- **Step-by-step help:** the help button opens a three-step guide and LAN privacy notes; close it with the button or `Esc`.
+- **Phone page:** the phone page shares the new branding and light glass styling, makes room for the on-screen keyboard, and keeps focus and keyboard open while sending without reloading.
+- **Floating ball appearance:** choose from the context menu's "Floating ball appearance":
+  - **Glass orb:** the original glass floating ball.
+  - **Cat head:** just the cat head, with no outer glass circle.
+  - **Lounging cat (animated full body):** a full-body cat that blinks, looks around, reaches a paw, yawns and sleeps; hovering raises its paw, and after docking at an edge it occasionally peeks out.
+- **Hover bubble:** hovering the floating ball or cat shows a status bubble saying "轻语 AirType · 单击打开，拖动移动，右键更多" (click to open, drag to move, right-click for more). The bubble sizes itself to its text, prefers to sit above the icon, and wraps long messages.
+- **Edge docking:** drag the floating ball to any screen edge and it eases out of the way while keeping a hover strip; approaching it smoothly reveals it again, and dragging it away keeps it on screen.
+- **Context menus:** dark rounded glass menus with a palette tuned to the Aurora or Apple theme; soft hover highlights, hairline separators, muted red exit items and checked appearance/settings submenus.
+- **Close behavior:** the close button minimizes to the tray by default. Change it to "Exit program" under "Settings" in the context menu; the choice is remembered.
+- **Window finish:** the main window is one continuous rounded glass surface with no nested inner frame; its outer edge is supersampled 4× and antialiased per pixel, with high-DPI multi-monitor scaling.
 
 ## Download and launch
 
@@ -42,7 +47,7 @@ The repository already includes a runnable `dist/` folder. You can also download
 
 1. Download the repository, or use **Code → Download ZIP** at the top right of the page.
 2. Unzip it and run `dist\PhoneInput.exe`.
-3. If Windows Firewall asks on first launch, allow PhoneInput on **Private networks**.
+3. If Windows Firewall asks on first launch, allow AirType on **Private networks**.
 4. Scan the QR code on the left of the window with your phone, and open the input page in your phone browser.
 
 Or from a terminal:
@@ -68,8 +73,10 @@ Tips:
 - Long-press the phone text box to edit before sending, which is useful for rewording a whole question.
 - Tap "Refresh" under the QR code to make the old link stop working immediately. Do not share a QR code or link that contains the pairing token.
 - With several network adapters, click the network address at the bottom left to switch, or copy the full pairing link.
-- The minimize button moves the window to the tray while the service and floating ball keep running; click the floating ball to bring the window back.
-- Drag the floating ball to a screen edge and it tucks away when the pointer leaves; hover the exposed edge to bring it back, and drag it away to keep it on screen.
+- The minimize button moves the window to the tray while the service and floating ball keep running; click the floating ball or cat to bring the window back.
+- Hover a recent send to read the full-content card; click the card to copy that message.
+- Drag the floating ball to a screen edge and it eases away when the pointer leaves; hover the exposed edge to reveal it smoothly, and drag it away to keep it on screen.
+- Right-click the floating ball or cat to change its appearance, open Settings or exit.
 
 ## How it works
 
@@ -85,9 +92,9 @@ Windows SendInput (Unicode text)
 Current cursor position on the PC
 ```
 
-- PhoneInput does not record or upload audio, and does not request the PC microphone.
+- AirType does not record or upload audio, and does not request the PC microphone.
 - Speech recognition is provided by the phone keyboard or input method; only the recognized text is sent to the PC.
-- The desktop app uses a .NET Framework 4.8 WinForms shell with a WebView2 interface; the phone page and dependencies are embedded or shipped with the program.
+- The desktop app uses a .NET Framework 4.8 WinForms shell with a WebView2 interface; the phone page, floating-ball sprites and dependencies are embedded or shipped with the program.
 - The local service uses port `45873` by default and automatically tries the next available port if it is taken.
 
 ## Privacy and networking
@@ -100,7 +107,7 @@ Current cursor position on the PC
 
 ## FAQ
 
-### Can PhoneInput do voice input when the PC has no microphone?
+### Can AirType do voice input when the PC has no microphone?
 
 Yes. The PC microphone is not needed: the phone keyboard recognizes speech, and the PC only receives and types text.
 
@@ -110,11 +117,15 @@ No. Scan the QR code and use the local page in your phone browser.
 
 ### Why did no text appear on the PC?
 
-Usually the PC focus is not in an editable field. Click the target input box on the PC first, then tap "Send to PC" on the phone. If the focus is still inside the PhoneInput window, click another program first. Some windows running as administrator are isolated by Windows privileges, so a normal-privilege PhoneInput may not be able to type into them.
+Usually the PC focus is not in an editable field. Click the target input box on the PC first, then tap "Send to PC" on the phone. If the focus is still inside the AirType window, click another program first. Some windows running as administrator are isolated by Windows privileges, so a normal-privilege AirType may not be able to type into them.
 
 ### The phone cannot open the page in the QR code?
 
-Make sure the phone and PC are on the same network and that PhoneInput is allowed through the Private-network firewall. If the PC has several networks, click the network address at the bottom left of the window, then scan again.
+Make sure the phone and PC are on the same network and that AirType is allowed through the Private-network firewall. If the PC has several networks, click the network address at the bottom left of the window, then scan again.
+
+### Can I change the floating ball to a cat?
+
+Yes. Open "Floating ball appearance" from the floating ball or tray context menu and choose the glass orb, the cat head or the animated lounging cat; the choice is remembered.
 
 ### Is it good for dictating AI prompts?
 
@@ -126,7 +137,7 @@ One message is limited to 10,000 characters. Chinese, English, punctuation and l
 
 ## Build from source
 
-Requires Windows 10 / 11 (x64), the `csc.exe` shipped with .NET Framework 4.8, and the reference assemblies in `lib/WebView2/`. Quit any running PhoneInput instance, then run this from the project root:
+Requires Windows 10 / 11 (x64), the `csc.exe` shipped with .NET Framework 4.8, and the reference assemblies in `lib/WebView2/`. Quit any running AirType instance, then run this from the project root:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
@@ -136,23 +147,25 @@ This produces `dist\PhoneInput.exe` plus the dependency files it needs. Source a
 
 ```text
 src/PhoneInput/
-├─ web/                 Desktop WebView2 interface
+├─ web/                 Desktop WebView2 interface (including theme/shadows scripts)
 ├─ mobile/              Phone input page (embedded into the exe at build time)
-├─ MainForm.cs          Desktop shell, service and tray
-├─ FloatingBallForm.cs  Glass orb / cat floating ball and edge tucking
+├─ sprites/             Animated lounging-cat sprite assets
+├─ MainForm.cs          Desktop shell, service, themes and tray
+├─ FloatingBallForm.cs  Glass orb / cat head / lounging cat and edge animation
+├─ FloatingBubbleForm.cs Hover status bubble above the icon
 ├─ WindowRim.cs         Antialiased outer frame and continuous corners
 ├─ LocalHttpServer.cs   LAN HTTP service and token checks
 └─ TextInjector.cs      Windows keyboard input
 src/PhoneInput/corners.js  Continuous corner path shared by desktop and phone
-assets/app.ico            App, taskbar and tray icon
-docs/images/              README screenshots
-dist/                     Ready-to-run release files
+assets/app.ico             App, taskbar and tray icon
+docs/images/               README screenshots
+dist/                      Ready-to-run release files
 ```
 
 ## Known limits
 
 - Native Windows dialogs, the lock screen, some administrator-level windows and exclusive full-screen games may reject simulated keyboard input from a normal-privilege app.
-- Language, punctuation, autocorrection and sentence breaks in phone dictation are controlled by the phone input method; PhoneInput does not store or change those preferences.
+- Language, punctuation, autocorrection and sentence breaks in phone dictation are controlled by the phone input method; AirType does not store or change those preferences.
 - Long text is sent as text in one go rather than replaying an edit history per key; for character-by-character entry or shortcuts, use the desktop input method.
 - The phone side focuses on composing and sending, not file management or a full chat app.
 

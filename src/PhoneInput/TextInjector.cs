@@ -109,7 +109,7 @@ namespace PhoneInput
             ForegroundKind foreground = InspectForeground();
             if (foreground == ForegroundKind.OwnApp)
             {
-                return InjectResult.Failure("电脑上的光标还在轻打窗口里。请先在电脑上点一下要输入的地方，再发送。");
+                return InjectResult.Failure("电脑上的光标还在轻语窗口里。请先在电脑上点一下要输入的地方，再发送。");
             }
             if (foreground == ForegroundKind.NoInput)
             {

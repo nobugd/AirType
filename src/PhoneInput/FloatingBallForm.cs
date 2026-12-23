@@ -1,16 +1,29 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Reflection;
 using System.Windows.Forms;
 
 namespace PhoneInput
 {
-    // Always-on-top frosted-glass floating ball rendered as a per-pixel alpha layered window.
+    internal enum FloatingBallMode
+    {
+        Glass = 0,
+        CatHead = 1,
+        PetCat = 2
+    }
+
+    // Always-on-top floating ball / desktop cat rendered as a per-pixel alpha layered window.
     internal sealed class FloatingBallForm : Form
     {
         private const float LogicalSize = 62f;
         private const float LogicalBall = 44f;
         private const float LogicalMargin = 9f;
+        private const float PetLogicalWidth = 112f;
+        private const float PetLogicalHeight = 88f;
+        private const float PetLogicalMargin = 10f;
         private const float Peek = 12f;
         private const int TuckDelay = 300;
         private const int TuckDuration = 190;
@@ -21,10 +34,12 @@ namespace PhoneInput
 
         private float _scale;
         private readonly Action _openAction;
-        private bool _cat;
+        private FloatingBallMode _mode;
         private readonly Timer _hoverTimer;
         private readonly Timer _hideTimer;
         private readonly Timer _animTimer;
+        private readonly Timer _petTimer;
+        private readonly Random _rng = new Random();
         private DockStyle _edge;
         private float _tuckProgress;
         private float _animFrom;
@@ -32,6 +47,7 @@ namespace PhoneInput
         private DateTime _animStarted;
         private int _animDuration;
         private readonly ToolTip _tip;
+        private readonly FloatingBubbleForm _bubble;
         private bool _hover;
         private bool _pressed;
         private bool _dragging;
@@ -39,12 +55,42 @@ namespace PhoneInput
         private Point _dragStartLocation;
         private int _status;
 
+        // Full-body cat animation state
+        private Bitmap _petIdle;
+        private Bitmap _petPlayBlink;
+        private Bitmap _petPlayLook;
+        private Bitmap _petPlayPaw;
+        private Bitmap _petWake;
+        private Bitmap _petGrab1;
+        private Bitmap _petGrab2;
+        private Bitmap _petGrab3;
+        private Bitmap _petYawn1;
+        private Bitmap _petYawn2;
+        private Bitmap _petSleepDown;
+        private Bitmap _petSleep1;
+        private Bitmap _petSleep2;
+        private Bitmap _petPeek;
+        private Bitmap _petPeekBottom;
+        private Bitmap _petPeekPerk;
+        private Bitmap _petPeekBottomPerk;
+        // 悬停时记录抬爪起点，离开时记录收爪完成、开始自玩的时刻。
+        private DateTime _petPhaseStart = DateTime.UtcNow;
+        private const int SleepStartMs = 13300;
+        private const float SideReveal = 42f;
+        private const float VerticalReveal = 34f;
+        private DateTime _nextPeekAt = DateTime.UtcNow.AddSeconds(4);
+        private DateTime _peekStarted;
+        private bool _peeking;
+        private const double PeekInMs = 420.0;
+        private const double PeekHoldMs = 2300.0;
+        private const double PeekOutMs = 360.0;
+
         public ContextMenuStrip PopupMenu { get; set; }
 
-        public FloatingBallForm(Action openAction, bool cat)
+        public FloatingBallForm(Action openAction, FloatingBallMode mode, string fontFamily)
         {
             _openAction = openAction;
-            _cat = cat;
+            _mode = mode;
 
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
@@ -53,7 +99,7 @@ namespace PhoneInput
             TopMost = true;
             MaximizeBox = false;
             MinimizeBox = false;
-            Text = "轻打悬浮球";
+            Text = "轻语悬浮球";
             BackColor = Color.Black;
 
             using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero))
@@ -61,7 +107,10 @@ namespace PhoneInput
                 _scale = Math.Max(1f, screen.DpiX / 96f);
             }
 
-            ClientSize = new Size((int)Math.Round(LogicalSize * _scale), (int)Math.Round(LogicalSize * _scale));
+            LoadPetSprites();
+            ApplyLogicalSize();
+
+            _bubble = new FloatingBubbleForm(fontFamily);
 
             _hideTimer = new Timer { Interval = TuckDelay };
             _hideTimer.Tick += delegate
@@ -86,27 +135,125 @@ namespace PhoneInput
                 {
                     _tuckProgress = _animTo;
                     _animTimer.Stop();
+                    if (_tuckProgress >= 0.99f && _mode == FloatingBallMode.PetCat)
+                    {
+                        ScheduleNextPeek();
+                    }
                 }
                 Render();
             };
+            _petTimer = new Timer { Interval = 33 };
+            _petTimer.Tick += OnPetTick;
+
             _tip = new ToolTip();
             _tip.InitialDelay = 350;
             _tip.ShowAlways = true;
             _hoverTimer = new Timer();
-            _hoverTimer.Interval = 900;
+            _hoverTimer.Interval = 1100;
             _hoverTimer.Tick += delegate
             {
                 _hoverTimer.Stop();
                 if (_hover && Visible)
                 {
-                    _tip.Show("轻打 · 单击打开窗口，拖动可移动，右键更多", this, 6, Height - 4, 2600);
+                    ShowBubble("轻语 AirType · 单击打开，拖动移动，右键更多", false, 2400);
                 }
             };
         }
 
-        public void SetAppearance(bool cat)
+        private float CurrentLogicalWidth { get { return _mode == FloatingBallMode.PetCat ? PetLogicalWidth : LogicalSize; } }
+        private float CurrentLogicalHeight { get { return _mode == FloatingBallMode.PetCat ? PetLogicalHeight : LogicalSize; } }
+        private float CurrentLogicalMargin { get { return _mode == FloatingBallMode.PetCat ? PetLogicalMargin : LogicalMargin; } }
+
+        private void ApplyLogicalSize()
         {
-            _cat = cat;
+            ClientSize = new Size(
+                (int)Math.Round(CurrentLogicalWidth * _scale),
+                (int)Math.Round(CurrentLogicalHeight * _scale));
+        }
+
+        private void LoadPetSprites()
+        {
+            _petIdle = LoadSpriteResource("PhoneInput.sprites.cat-idle.png");
+            _petPlayBlink = LoadSpriteResource("PhoneInput.sprites.cat-play-blink.png");
+            _petPlayLook = LoadSpriteResource("PhoneInput.sprites.cat-play-look.png");
+            _petPlayPaw = LoadSpriteResource("PhoneInput.sprites.cat-play-paw.png");
+            _petWake = LoadSpriteResource("PhoneInput.sprites.cat-wake.png");
+            _petGrab1 = LoadSpriteResource("PhoneInput.sprites.cat-grab.png");
+            _petGrab2 = LoadSpriteResource("PhoneInput.sprites.cat-grab-2.png") ?? _petGrab1;
+            _petGrab3 = LoadSpriteResource("PhoneInput.sprites.cat-grab-3.png") ?? _petGrab1;
+            _petYawn1 = LoadSpriteResource("PhoneInput.sprites.cat-yawn-1.png");
+            _petYawn2 = LoadSpriteResource("PhoneInput.sprites.cat-yawn-2.png") ?? _petYawn1;
+            _petSleepDown = LoadSpriteResource("PhoneInput.sprites.cat-sleep-down.png");
+            _petSleep1 = LoadSpriteResource("PhoneInput.sprites.cat-sleep-1.png");
+            _petSleep2 = LoadSpriteResource("PhoneInput.sprites.cat-sleep-2.png") ?? _petSleep1;
+            _petPeek = LoadSpriteResource("PhoneInput.sprites.cat-peek.png");
+            _petPeekPerk = LoadSpriteResource("PhoneInput.sprites.cat-peek-perk.png");
+            _petPeekBottomPerk = LoadSpriteResource("PhoneInput.sprites.cat-peek-bottom-perk.png");
+            _petPeekBottom = LoadSpriteResource("PhoneInput.sprites.cat-peek-bottom.png") ?? _petIdle;
+        }
+
+        private static Bitmap LoadSpriteResource(string resourceName)
+        {
+            try
+            {
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+                {
+                    if (stream == null) return null;
+                    using (Image img = Image.FromStream(stream))
+                    {
+                        return new Bitmap(img);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        public void SetTheme(bool appleTheme)
+        {
+            if (_bubble != null)
+            {
+                _bubble.SetTheme(appleTheme);
+            }
+        }
+
+        public void ShowBubble(string message, bool isError, int holdMs)
+        {
+            if (_bubble == null || !Visible || IsDisposed)
+            {
+                return;
+            }
+            _bubble.ShowMessage(this, message, isError, _scale, holdMs);
+        }
+
+        public void DismissBubble()
+        {
+            if (_bubble != null && !_bubble.IsDisposed)
+            {
+                _bubble.DismissImmediate();
+            }
+        }
+
+        public void SetAppearance(FloatingBallMode mode)
+        {
+            if (_mode == mode) return;
+            Point center = new Point(Left + Width / 2, Top + Height / 2);
+            _mode = mode;
+            _peeking = false;
+            ApplyLogicalSize();
+
+            Rectangle area = Screen.FromPoint(center).WorkingArea;
+            int margin = (int)Math.Round(CurrentLogicalMargin * _scale);
+            int nx = Math.Max(area.Left - margin, Math.Min(center.X - Width / 2, area.Right - Width + margin));
+            int ny = Math.Max(area.Top - margin, Math.Min(center.Y - Height / 2, area.Bottom - Height + margin));
+            Location = new Point(nx, ny);
+            if (_edge != DockStyle.None)
+            {
+                SnapToEdge(area);
+            }
+            UpdatePetTimerState();
             Render();
         }
 
@@ -117,6 +264,60 @@ namespace PhoneInput
                 return;
             }
             _status = status;
+            Render();
+        }
+
+        private void ScheduleNextPeek()
+        {
+            _peeking = false;
+            _nextPeekAt = DateTime.UtcNow.AddMilliseconds(_rng.Next(3800, 7600));
+        }
+
+        private void UpdatePetTimerState()
+        {
+            if (_petTimer == null) return;
+            bool shouldRun = Visible && _mode == FloatingBallMode.PetCat;
+            if (shouldRun && !_petTimer.Enabled)
+            {
+                _petPhaseStart = DateTime.UtcNow;
+                _petTimer.Start();
+            }
+            else if (!shouldRun && _petTimer.Enabled)
+            {
+                _petTimer.Stop();
+            }
+        }
+
+        private void OnPetTick(object sender, EventArgs e)
+        {
+            if (!Visible || IsDisposed || _mode != FloatingBallMode.PetCat)
+            {
+                _petTimer.Stop();
+                return;
+            }
+
+            if (_edge != DockStyle.None && _tuckProgress >= 0.99f && !_hover && !_pressed)
+            {
+                DateTime now = DateTime.UtcNow;
+                if (!_peeking && now >= _nextPeekAt)
+                {
+                    _peeking = true;
+                    _peekStarted = now;
+                }
+                else if (_peeking)
+                {
+                    double elapsed = (now - _peekStarted).TotalMilliseconds;
+                    if (elapsed >= PeekInMs + PeekHoldMs + PeekOutMs)
+                    {
+                        ScheduleNextPeek();
+                    }
+                }
+            }
+            else
+            {
+                _peeking = false;
+            }
+
             Render();
         }
 
@@ -137,6 +338,7 @@ namespace PhoneInput
                 Point origin = NativeMethods.SuggestedLocation(m.LParam);
                 _scale = (m.WParam.ToInt32() & 0xffff) / 96f;
                 base.WndProc(ref m);
+                ApplyLogicalSize();
                 Location = origin;
                 Render();
                 return;
@@ -144,11 +346,12 @@ namespace PhoneInput
             base.WndProc(ref m);
         }
 
-
         protected override void OnMouseEnter(EventArgs e)
         {
             base.OnMouseEnter(e);
             _hover = true;
+            _peeking = false;
+            _petPhaseStart = DateTime.UtcNow;
             _hideTimer.Stop();
             if (_tuckProgress > 0f) AnimateTuck(false);
             Render();
@@ -159,9 +362,10 @@ namespace PhoneInput
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            _hover = false;
+            EndPetHover();
             _hoverTimer.Stop();
             _tip.Hide(this);
+            DismissBubble();
             if (!_pressed)
             {
                 Render();
@@ -175,9 +379,10 @@ namespace PhoneInput
             _hoverTimer.Stop();
             _hideTimer.Stop();
             _tip.Hide(this);
+            DismissBubble();
             if (e.Button == MouseButtons.Right)
             {
-                _hover = false;
+                EndPetHover();
                 Render();
                 ScheduleTuck();
                 if (PopupMenu != null)
@@ -192,6 +397,7 @@ namespace PhoneInput
             }
             _animTimer.Stop();
             _tuckProgress = 0f;
+            _peeking = false;
             _pressed = true;
             _dragging = false;
             _dragStartCursor = Cursor.Position;
@@ -200,13 +406,18 @@ namespace PhoneInput
             Render();
         }
 
+        private void EndPetHover()
+        {
+            // 右键弹出菜单也可能触发 MouseLeave，不能重复启动收爪。
+            if (!_hover) return;
+            _hover = false;
+            _petPhaseStart = DateTime.UtcNow.AddMilliseconds(80 + 90);
+        }
+
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (!_pressed)
-            {
-                return;
-            }
+            if (!_pressed) return;
             Point cursor = Cursor.Position;
             int dx = cursor.X - _dragStartCursor.X;
             int dy = cursor.Y - _dragStartCursor.Y;
@@ -221,7 +432,7 @@ namespace PhoneInput
             _edge = DockStyle.None;
             Point target = new Point(_dragStartLocation.X + dx, _dragStartLocation.Y + dy);
             Rectangle area = Screen.FromPoint(cursor).WorkingArea;
-            int margin = (int)Math.Round(LogicalMargin * _scale);
+            int margin = (int)Math.Round(CurrentLogicalMargin * _scale);
             int minX = area.Left - margin;
             int minY = area.Top - margin;
             int maxX = area.Right - Width + margin;
@@ -243,6 +454,7 @@ namespace PhoneInput
             }
             bool wasClick = _pressed && !_dragging;
             if (_dragging) SnapToEdge(Screen.FromPoint(Cursor.Position).WorkingArea);
+            if (_dragging) _petPhaseStart = DateTime.UtcNow;
             _pressed = false;
             _dragging = false;
             if (Capture)
@@ -292,14 +504,14 @@ namespace PhoneInput
 
         private void SnapToEdge(Rectangle area)
         {
-            int margin = (int)Math.Round(LogicalMargin * _scale);
+            int margin = (int)Math.Round(CurrentLogicalMargin * _scale);
             int left = Left + margin - area.Left;
             int top = Top + margin - area.Top;
             int right = area.Right - Right + margin;
             int bottom = area.Bottom - Bottom + margin;
             int nearest = Math.Min(Math.Min(left, right), Math.Min(top, bottom));
             _edge = DockStyle.None;
-            if (nearest > 12f * _scale) return;
+            if (nearest > 14f * _scale) return;
             if (nearest == left) { _edge = DockStyle.Left; Left = area.Left - margin; }
             else if (nearest == right) { _edge = DockStyle.Right; Left = area.Right - Width + margin; }
             else if (nearest == top) { _edge = DockStyle.Top; Top = area.Top - margin; }
@@ -314,7 +526,13 @@ namespace PhoneInput
             _hoverTimer.Stop();
             _animTimer.Stop();
             _hover = false;
+            _peeking = false;
             _tuckProgress = 0f;
+            if (!Visible)
+            {
+                DismissBubble();
+            }
+            UpdatePetTimerState();
             if (Visible)
             {
                 Render();
@@ -329,6 +547,7 @@ namespace PhoneInput
             {
                 _pressed = false;
                 _dragging = false;
+                _petPhaseStart = DateTime.UtcNow;
                 Render();
             }
         }
@@ -350,23 +569,30 @@ namespace PhoneInput
                 return;
             }
 
-            int size = (int)Math.Round(LogicalSize * _scale);
-            if (size <= 0)
+            int width = (int)Math.Round(CurrentLogicalWidth * _scale);
+            int height = (int)Math.Round(CurrentLogicalHeight * _scale);
+            if (width <= 0 || height <= 0)
             {
+                return;
+            }
+
+            if (_mode == FloatingBallMode.PetCat)
+            {
+                RenderPetCat(width, height);
                 return;
             }
 
             // Downsample premultiplied alpha so translucent edges keep their color.
             const int samples = 4;
-            const System.Drawing.Imaging.PixelFormat format = System.Drawing.Imaging.PixelFormat.Format32bppPArgb;
-            using (Bitmap surface = new Bitmap(size * samples, size * samples, format))
-            using (Bitmap bmp = new Bitmap(size, size, format))
+            const PixelFormat format = PixelFormat.Format32bppPArgb;
+            using (Bitmap surface = new Bitmap(width * samples, height * samples, format))
+            using (Bitmap bmp = new Bitmap(width, height, format))
             {
                 using (Graphics g = Graphics.FromImage(surface))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.PixelOffsetMode = PixelOffsetMode.Half;
-                    float factor = surface.Width / LogicalSize;
+                    float factor = surface.Width / CurrentLogicalWidth;
                     g.ScaleTransform(factor, factor);
                     // Clip within this monitor instead of sliding an HWND onto its neighbour.
                     if (_tuckProgress > 0.001f && _edge != DockStyle.None)
@@ -386,10 +612,206 @@ namespace PhoneInput
                     output.PixelOffsetMode = PixelOffsetMode.Half;
                     output.InterpolationMode = InterpolationMode.HighQualityBilinear;
                     output.CompositingMode = CompositingMode.SourceCopy;
-                    output.DrawImage(surface, new Rectangle(0, 0, size, size),
+                    output.DrawImage(surface, new Rectangle(0, 0, width, height),
                         0, 0, surface.Width, surface.Height, GraphicsUnit.Pixel);
                 }
                 LayeredWindow.Present(this, bmp);
+            }
+        }
+
+        private void RenderPetCat(int width, int height)
+        {
+            const PixelFormat format = PixelFormat.Format32bppPArgb;
+            using (Bitmap bmp = new Bitmap(width, height, format))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.ScaleTransform(_scale, _scale);
+
+                    RectangleF clipBounds = new RectangleF(PetLogicalMargin, PetLogicalMargin,
+                        PetLogicalWidth - PetLogicalMargin * 2f, PetLogicalHeight - PetLogicalMargin * 2f);
+
+                    // Docked and fully tucked inside screen edge -> occasionally peek head out!
+                    if (_edge != DockStyle.None && _tuckProgress >= 0.99f && !_hover && !_pressed)
+                    {
+                        g.SetClip(clipBounds);
+                        DrawPeekingCat(g, clipBounds);
+                    }
+                    else
+                    {
+                        if (_tuckProgress > 0.001f && _edge != DockStyle.None)
+                        {
+                            bool horizontal = _edge == DockStyle.Left || _edge == DockStyle.Right;
+                            float extent = horizontal ? clipBounds.Width : clipBounds.Height;
+                            float shift = (extent - (horizontal ? SideReveal : VerticalReveal)) * _tuckProgress;
+                            float direction = _edge == DockStyle.Left || _edge == DockStyle.Top ? -1f : 1f;
+                            g.SetClip(clipBounds);
+                            g.TranslateTransform(horizontal ? direction * shift : 0f, horizontal ? 0f : direction * shift);
+                        }
+                        DrawFullBodyCat(g);
+                    }
+                }
+                LayeredWindow.Present(this, bmp);
+            }
+        }
+
+        private Bitmap PetFrame(double ms)
+        {
+            // 拖动时固定半抬爪，避免手势期间继续挥爪或进入睡眠。
+            if (_dragging) return _petWake;
+            if (_hover)
+            {
+                if (ms < 100) return _petWake;
+                int step = (int)(((ms - 100) / 115) % 4);
+                if (step == 0) return _petGrab1;
+                return step == 2 ? _petGrab3 : _petGrab2;
+            }
+
+            // 负时间仅用于收爪，先过渡 80 ms，再半抬爪 90 ms，归零后才开始计时。
+            if (ms < -90) return _petGrab2;
+            if (ms < 0 || _pressed) return _petWake;
+
+            // 两次张望之间穿插短眨眼，伸爪前后都用相同视线的帧衔接。
+            if (ms < 10000)
+            {
+                if ((ms >= 1100 && ms < 1260) || (ms >= 4730 && ms < 4870) ||
+                    (ms >= 8950 && ms < 9170)) return _petPlayBlink;
+                if ((ms >= 2760 && ms < 3150) || (ms >= 6740 && ms < 7030) ||
+                    (ms >= 7270 && ms < 7530)) return _petPlayPaw;
+                if ((ms >= 2100 && ms < 3590) || (ms >= 6290 && ms < 8050)) return _petPlayLook;
+                return _petIdle;
+            }
+            if (ms < 12500) return ms < 10550 || ms >= 11950 ? _petYawn1 : _petYawn2;
+            if (ms < SleepStartMs) return _petSleepDown;
+            return (ms - SleepStartMs) % 2600 < 1300 ? _petSleep1 : _petSleep2;
+        }
+
+        private void DrawFullBodyCat(Graphics g)
+        {
+            double ms = (DateTime.UtcNow - _petPhaseStart).TotalMilliseconds;
+            Bitmap sprite = PetFrame(ms) ?? _petIdle;
+            if (sprite == null)
+            {
+                DrawCat(g);
+                return;
+            }
+
+            float cx = PetLogicalWidth / 2f;
+            float baseY = PetLogicalHeight - 10f;
+
+            // Multi-layer soft warm contact shadow under the cat's belly
+            for (int i = 4; i >= 1; i--)
+            {
+                float r = i / 4f;
+                float sw = 54f + 22f * r;
+                float sh = 6.5f + 7.5f * r;
+                int alpha = i == 1 ? 30 : (int)Math.Round(16 * (1f - r) + 4);
+                using (SolidBrush sb = new SolidBrush(Color.FromArgb(alpha, 56, 38, 24)))
+                {
+                    g.FillEllipse(sb, cx - sw / 2f, baseY - sh / 2f - 1.5f, sw, sh);
+                }
+            }
+
+            // 所有姿势共用落点和朝向，鼠标越过中线时也不会整只翻转。
+            g.DrawImage(sprite, new RectangleF(cx - 46f, baseY - 69f, 92f, 69f));
+            if (sprite == _petSleep1 || sprite == _petSleep2)
+            {
+                DrawSleepLetters(g, ms - SleepStartMs);
+            }
+        }
+
+        private static void DrawSleepLetters(Graphics g, double sleepMs)
+        {
+            // 大小两枚 z 错开半个周期，只有字母上升，浅色描边兼顾深色桌面。
+            for (int i = 0; i < 2; i++)
+            {
+                double age = sleepMs - i * 1050;
+                if (age < 0) continue;
+                float t = (float)(age % 2100 / 2100);
+                int alpha = (int)(190 * Math.Sin(t * Math.PI));
+                float x = 38f + 12f * t + 2f * (float)Math.Sin(t * Math.PI * 2);
+                float y = 28f - 23f * t;
+                float size = i == 0 ? 4f : 6f;
+                PointF[] z = { new PointF(x, y), new PointF(x + size, y),
+                    new PointF(x, y + size), new PointF(x + size, y + size) };
+                using (Pen rim = new Pen(Color.FromArgb(alpha, 255, 246, 224), 2.8f))
+                using (Pen ink = new Pen(Color.FromArgb(alpha, 97, 65, 48), 1.35f))
+                {
+                    rim.LineJoin = ink.LineJoin = LineJoin.Round;
+                    g.DrawLines(rim, z);
+                    g.DrawLines(ink, z);
+                }
+            }
+        }
+
+        private static float EaseInBack(float t)
+        {
+            return t * t * (2.70158f * t - 1.70158f);
+        }
+
+        private static float EaseOutBack(float t)
+        {
+            return 1f - EaseInBack(1f - t);
+        }
+
+        private void DrawPeekingCat(Graphics g, RectangleF bounds)
+        {
+            bool side = _edge == DockStyle.Left || _edge == DockStyle.Right;
+            Bitmap sprite = side ? _petPeek : _petPeekBottom;
+            if (sprite == null) return;
+
+            float amount = 0f;
+            float tilt = 0f;
+            if (_peeking)
+            {
+                double elapsed = (DateTime.UtcNow - _peekStarted).TotalMilliseconds;
+                if (elapsed < PeekInMs)
+                {
+                    amount = EaseOutBack((float)(elapsed / PeekInMs));
+                }
+                else if (elapsed < PeekInMs + PeekHoldMs)
+                {
+                    amount = 1f;
+                    // 每拍先竖耳再歪头，换向前回正，爪子不随竖耳动作上下跳动。
+                    float t = (float)((elapsed - PeekInMs) / PeekHoldMs);
+                    float beat = t < 0.45f ? t / 0.45f : (t - 0.45f) / 0.55f;
+                    float arc = (float)Math.Sin(Math.PI * beat);
+                    tilt = (t < 0.45f ? -8f : 6f) * arc * arc;
+                    if (beat < 0.18f) sprite = (side ? _petPeekPerk : _petPeekBottomPerk) ?? sprite;
+                }
+                else if (elapsed < PeekInMs + PeekHoldMs + PeekOutMs)
+                {
+                    amount = 1f - EaseInBack((float)((elapsed - PeekInMs - PeekHoldMs) / PeekOutMs));
+                }
+            }
+
+            // 侧面原图的前 56 列透明，需多露出一些才能看全耳朵。上下探头共用正面图。
+            float size = side ? 70f : 74f;
+            float minReveal = side ? SideReveal : VerticalReveal;
+            // 留出回弹和歪头的余量，防止侧面图的爪子脱离屏幕边缘。
+            float reveal = minReveal + ((side ? 62f : 64f) - minReveal) * amount;
+            float half = size / 2f;
+            GraphicsState state = g.Save();
+            try
+            {
+                g.TranslateTransform(bounds.Left + bounds.Width / 2f, bounds.Top + bounds.Height / 2f);
+                // 仅按停靠方向镜像，探头全程保持固定尺寸。
+                if (_edge == DockStyle.Left) g.ScaleTransform(-1f, 1f);
+                if (_edge == DockStyle.Top) g.ScaleTransform(1f, -1f);
+                if (side) g.TranslateTransform(bounds.Width / 2f - reveal + half, 0f);
+                else g.TranslateTransform(0f, bounds.Height / 2f - reveal + half);
+                g.RotateTransform(tilt);
+                // 竖耳帧左右各有 32 像素透明留白，取中间的正方形与原图逐像素对齐。
+                RectangleF source = new RectangleF((sprite.Width - sprite.Height) / 2f, 0, sprite.Height, sprite.Height);
+                g.DrawImage(sprite, new RectangleF(-half, -half, size, size), source, GraphicsUnit.Pixel);
+            }
+            finally
+            {
+                g.Restore(state);
             }
         }
 
@@ -397,14 +819,14 @@ namespace PhoneInput
         {
             // Tight extents of the scaled cat head plus one pixel for its outline.
             // Keeping margins small preserves a full 12px hover strip when docked.
-            return _cat
+            return _mode == FloatingBallMode.CatHead
                 ? new RectangleF(12f, 13f, 38f, 34f)
                 : new RectangleF(LogicalMargin, LogicalMargin, LogicalBall, LogicalBall);
         }
 
         private void DrawBall(Graphics g)
         {
-            if (_cat)
+            if (_mode == FloatingBallMode.CatHead)
             {
                 DrawCat(g);
                 return;
@@ -413,15 +835,21 @@ namespace PhoneInput
             float radius = LogicalBall / 2f;
 
             if (_pressed && !_dragging) radius -= 1f;
-            for (int i = 7; i > 0; i--)
+            // Geometric multi-layer shadow (contact + diffuse penumbra)
+            const int shadowLayers = 7;
+            for (int i = shadowLayers; i >= 1; i--)
             {
-                Ui.FillCircle(g, Color.FromArgb(11 - i, 24, 63, 124), center, center + 2f, radius + i * .85f);
+                float t = (float)i / shadowLayers;
+                float extra = 0.6f + 6.8f * (float)Math.Pow(t, 1.8);
+                float dy = 0.6f + 2.8f * (float)Math.Pow(t, 1.5);
+                int alpha = Math.Max(2, (int)Math.Round(i == 1 ? 22 : 12 * Math.Pow(1f - t, 1.35) + 2));
+                Ui.FillCircle(g, Color.FromArgb(alpha, 20, 54, 112), center, center + dy, radius + extra);
             }
 
             RectangleF ball = new RectangleF(center - radius, center - radius, radius * 2f, radius * 2f);
             using (LinearGradientBrush glass = new LinearGradientBrush(ball,
-                Color.FromArgb(110, 249, 253, 255), Color.FromArgb(40, 172, 212, 255), 65f))
-            using (Pen rim = new Pen(Color.FromArgb(175, Color.White), 1.25f))
+                Color.FromArgb(118, 249, 253, 255), Color.FromArgb(44, 172, 212, 255), 65f))
+            using (Pen rim = new Pen(Color.FromArgb(182, Color.White), 1.25f))
             {
                 g.FillEllipse(glass, ball);
                 g.DrawEllipse(rim, ball);
@@ -495,14 +923,27 @@ namespace PhoneInput
                 if (PopupMenu != null) PopupMenu.Dispose();
                 if (_hideTimer != null) _hideTimer.Dispose();
                 if (_animTimer != null) _animTimer.Dispose();
-                if (_hoverTimer != null)
-                {
-                    _hoverTimer.Dispose();
-                }
-                if (_tip != null)
-                {
-                    _tip.Dispose();
-                }
+                if (_petTimer != null) _petTimer.Dispose();
+                if (_hoverTimer != null) _hoverTimer.Dispose();
+                if (_tip != null) _tip.Dispose();
+                if (_bubble != null) _bubble.Dispose();
+                if (_petIdle != null) _petIdle.Dispose();
+                if (_petPlayBlink != null) _petPlayBlink.Dispose();
+                if (_petPlayLook != null) _petPlayLook.Dispose();
+                if (_petPlayPaw != null) _petPlayPaw.Dispose();
+                if (_petWake != null) _petWake.Dispose();
+                if (_petGrab1 != null) _petGrab1.Dispose();
+                if (_petGrab2 != null && _petGrab2 != _petGrab1) _petGrab2.Dispose();
+                if (_petGrab3 != null && _petGrab3 != _petGrab1) _petGrab3.Dispose();
+                if (_petYawn1 != null) _petYawn1.Dispose();
+                if (_petYawn2 != null && _petYawn2 != _petYawn1) _petYawn2.Dispose();
+                if (_petSleepDown != null) _petSleepDown.Dispose();
+                if (_petSleep1 != null) _petSleep1.Dispose();
+                if (_petSleep2 != null && _petSleep2 != _petSleep1) _petSleep2.Dispose();
+                if (_petPeek != null) _petPeek.Dispose();
+                if (_petPeekPerk != null) _petPeekPerk.Dispose();
+                if (_petPeekBottomPerk != null) _petPeekBottomPerk.Dispose();
+                if (_petPeekBottom != null && _petPeekBottom != _petIdle) _petPeekBottom.Dispose();
             }
             base.Dispose(disposing);
         }

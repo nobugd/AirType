@@ -4,18 +4,39 @@
   const byId = id => document.getElementById(id);
   const network = byId('networkPill');
   const menu = byId('networkPopover');
+  const networkList = byId('networkList');
   const help = byId('help');
+  const guide = byId('guide');
+  const themeBtn = byId('themeBtn');
   const qr = byId('qrImg');
   const copy = byId('btnCopy');
   const refresh = byId('refreshPill');
   const toast = byId('toast');
+  const toastText = byId('toastText');
   const recentTip = byId('recentTip');
+  const recentTipText = byId('recentTipText');
   const bridge = window.chrome && window.chrome.webview;
   let expanded = null;
   let toastTimer;
   let tipTimer;
   let lastTotal;
   let networks = [];
+  let currentTheme = 'aurora';
+  let activeTipText = '';
+
+  function applyTheme(theme) {
+    const next = theme === 'apple' ? 'apple' : 'aurora';
+    currentTheme = next;
+    document.documentElement.dataset.theme = next;
+    if (window.PhoneInputShadows) {
+      window.PhoneInputShadows.applyShadowPalette(next);
+    }
+    if (themeBtn) {
+      themeBtn.title = next === 'apple'
+        ? '切换到晴空玻璃风格'
+        : '切换到 Apple 极简风格';
+    }
+  }
 
   function hideRecentTip() {
     clearTimeout(tipTimer);
@@ -30,7 +51,8 @@
 
   function showRecentTip(anchor, text) {
     clearTimeout(tipTimer);
-    recentTip.textContent = text;
+    activeTipText = text;
+    recentTipText.textContent = text;
     recentTip.style.maxHeight = 'none';
     recentTip.classList.add('is-visible');
     recentTip.setAttribute('aria-hidden', 'false');
@@ -51,13 +73,24 @@
     recentTip.style.top = Math.round(top) + 'px';
   }
 
-  function send(action, address) {
-    if (bridge) bridge.postMessage({ action, address });
+  function send(action, payload) {
+    if (!bridge) return;
+    if (typeof payload === 'string') {
+      bridge.postMessage({ action, address: payload });
+    } else if (payload && typeof payload === 'object') {
+      bridge.postMessage(Object.assign({ action }, payload));
+    } else {
+      bridge.postMessage({ action });
+    }
   }
 
   function closePopover(restoreFocus) {
     if (!expanded) return;
-    byId(expanded.getAttribute('aria-controls')).hidden = true;
+    const panel = byId(expanded.getAttribute('aria-controls'));
+    if (panel) {
+      panel.classList.remove('is-open');
+      panel.setAttribute('aria-hidden', 'true');
+    }
     expanded.setAttribute('aria-expanded', 'false');
     if (restoreFocus) expanded.focus();
     expanded = null;
@@ -70,8 +103,14 @@
     expanded = button;
     button.setAttribute('aria-expanded', 'true');
     const panel = byId(button.getAttribute('aria-controls'));
-    panel.hidden = false;
-    if (panel === menu) panel.querySelector('[aria-current=true]').focus();
+    if (panel) {
+      panel.classList.add('is-open');
+      panel.setAttribute('aria-hidden', 'false');
+      if (panel === menu) {
+        const cur = panel.querySelector('[aria-current=true]');
+        if (cur) cur.focus();
+      }
+    }
   }
 
   function renderNetwork(s) {
@@ -83,18 +122,27 @@
         net.label === networks[i].label && net.current === networks[i].current)) return;
     networks = s.networks;
     if (expanded === network) closePopover(!network.disabled);
-    menu.replaceChildren();
+    networkList.replaceChildren();
     if (!s.canSwitch) return;
     s.networks.forEach(net => {
       const btn = document.createElement('button');
       btn.className = 'network-item';
       btn.setAttribute('aria-current', net.current);
-      btn.textContent = net.label;
+      const main = document.createElement('span');
+      main.className = 'network-item-main';
+      main.innerHTML = '<svg viewBox="0 0 24 24"><path d="M2 8a15 15 0 0 1 20 0M5.5 11.6a10 10 0 0 1 13 0M9 15.1a5 5 0 0 1 6 0M12 18.5v.15" stroke-width="2"/></svg>';
+      const text = document.createElement('span');
+      text.textContent = net.label;
+      main.append(text);
+      const check = document.createElement('span');
+      check.className = 'network-item-check';
+      check.innerHTML = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" stroke-width="2.2"/></svg>';
+      btn.append(main, check);
       btn.onclick = () => {
         closePopover(true);
         if (!net.current) send('switch', net.address);
       };
-      menu.append(btn);
+      networkList.append(btn);
     });
   }
 
@@ -125,6 +173,9 @@
   }
 
   function applyState(s) {
+    if (s.theme && s.theme !== currentTheme) {
+      applyTheme(s.theme);
+    }
     let mode = 'error';
     let title, hint;
     if (s.serviceError) {
@@ -164,14 +215,23 @@
 
   function showToast(message) {
     clearTimeout(toastTimer);
-    toast.textContent = message.message;
-    toast.classList.toggle('is-error', message.error);
+    toastText.textContent = message.message;
+    toast.classList.toggle('is-error', !!message.error);
     toast.classList.add('is-visible');
     toastTimer = setTimeout(() => toast.classList.remove('is-visible'), message.error ? 4000 : 2100);
   }
 
   recentTip.addEventListener('mouseenter', () => clearTimeout(tipTimer));
   recentTip.addEventListener('mouseleave', scheduleHideRecentTip);
+  recentTip.addEventListener('click', () => {
+    if (!activeTipText) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(activeTipText).then(() => {
+        showToast({ message: '已复制该条内容', error: false });
+        hideRecentTip();
+      }).catch(() => {});
+    }
+  });
   byId('recentBody').addEventListener('scroll', hideRecentTip, { passive: true });
   window.addEventListener('blur', hideRecentTip);
 
@@ -181,6 +241,21 @@
   refresh.onclick = () => send('refresh');
   network.onclick = () => togglePopover(network);
   help.onclick = () => togglePopover(help);
+  if (guide) {
+    const closeBtn = guide.querySelector('.popover-close');
+    if (closeBtn) closeBtn.onclick = () => closePopover(true);
+  }
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const next = currentTheme === 'apple' ? 'aurora' : 'apple';
+      applyTheme(next);
+      send('theme', { theme: next });
+      showToast({
+        message: next === 'apple' ? '已切换至 Apple 极简风格' : '已切换至晴空玻璃风格',
+        error: false
+      });
+    };
+  }
   document.addEventListener('pointerdown', event => {
     document.body.classList.remove('keyboard');
     if (expanded && !expanded.contains(event.target) && !event.target.closest('.popover')) closePopover(false);
@@ -196,7 +271,8 @@
     }
     if (expanded === network && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault();
-      const items = Array.from(menu.children);
+      const items = Array.from(networkList.children);
+      if (!items.length) return;
       const next = items.indexOf(document.activeElement) + (event.key === 'ArrowUp' ? -1 : 1);
       items[(next + items.length) % items.length].focus();
     }
