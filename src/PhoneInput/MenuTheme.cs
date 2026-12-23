@@ -110,7 +110,17 @@ namespace PhoneInput
             }
             // ClearType tints glyph edges on dark surfaces; grayscale stays neutral.
             e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            base.OnRenderItemText(e);
+
+            // ToolStrip's default text rectangle sits against the top edge once
+            // image and check margins are removed, so center it on the item.
+            Rectangle text = e.TextRectangle;
+            Size measured = TextRenderer.MeasureText(e.Graphics, e.Text, e.TextFont, new Size(text.Width, int.MaxValue),
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            int top = Math.Max(0, (e.Item.Height - measured.Height) / 2);
+            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont,
+                new Rectangle(text.Left, top, text.Width, measured.Height), e.TextColor, flags);
         }
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
