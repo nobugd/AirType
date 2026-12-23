@@ -18,13 +18,13 @@ namespace PhoneInput
         public static readonly Color QrDark = Color.FromArgb(13, 24, 41);
         public static readonly Color QrLight = Color.White;
         public static readonly Color OrbRing = Color.FromArgb(247, 251, 255);
-        public static readonly Color MenuGlassTop = Color.FromArgb(39, 45, 55);
+        public static readonly Color MenuGlassTop = Color.FromArgb(38, 44, 54);
         public static readonly Color MenuGlassBottom = Color.FromArgb(25, 30, 39);
         public static readonly Color MenuText = Color.FromArgb(238, 243, 249);
         public static readonly Color MenuTextMuted = Color.FromArgb(137, 149, 166);
-        public static readonly Color MenuHighlight = Color.FromArgb(52, 62, 78);
-        public static readonly Color MenuBorder = Color.FromArgb(76, 91, 111);
-        public static readonly Color MenuSeparator = Color.FromArgb(57, 68, 83);
+        public static readonly Color MenuHighlight = Color.FromArgb(51, 60, 75);
+        public static readonly Color MenuBorder = Color.FromArgb(61, 72, 87);
+        public static readonly Color MenuSeparator = Color.FromArgb(48, 57, 70);
         public static readonly Color MenuDanger = Color.FromArgb(220, 142, 140);
         public static readonly Color MenuDangerHighlight = Color.FromArgb(75, 54, 60);
     }

@@ -96,9 +96,9 @@ namespace PhoneInput
                                 g.DrawPath(shadow, edge);
                         }
                         g.Transform = normalTransform;
-                        using (LinearGradientBrush rim = new LinearGradientBrush(box, Color.FromArgb(250, 253, 255),
-                            Color.FromArgb(201, 222, 247), 65f))
-                            g.FillPath(rim, edge);
+                    using (LinearGradientBrush rim = new LinearGradientBrush(box, Color.FromArgb(248, 252, 255),
+                        Color.FromArgb(227, 237, 249), 65f))
+                        g.FillPath(rim, edge);
                     }
                     // Hide the binary HWND region cut beneath the antialiased rim.
                     float band = 4f * scale;

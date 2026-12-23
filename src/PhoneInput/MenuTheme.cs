@@ -45,22 +45,16 @@ namespace PhoneInput
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                // Short corner arcs keep the native window-edge antialiasing on
+                // the same neutral hue as the fill instead of a long colored fade.
                 RectangleF bounds = new RectangleF(0.5f, 0.5f,
                     Math.Max(1f, e.ToolStrip.Width - 1f), Math.Max(1f, e.ToolStrip.Height - 1f));
-                using (GraphicsPath path = Ui.RoundRect(bounds, MenuRadius))
+                using (GraphicsPath path = Ui.RoundRect(bounds, 11f))
                 using (LinearGradientBrush glass = new LinearGradientBrush(
                     new RectangleF(0f, 0f, e.ToolStrip.Width, e.ToolStrip.Height),
                     Theme.MenuGlassTop, Theme.MenuGlassBottom, LinearGradientMode.Vertical))
-                using (Pen border = new Pen(Theme.MenuBorder, 1f))
                 {
-                    border.Alignment = PenAlignment.Inset;
                     g.FillPath(glass, path);
-                    g.DrawPath(border, path);
-                }
-                using (Pen sheen = new Pen(Color.FromArgb(24, 255, 255, 255), 1f))
-                {
-                    sheen.StartCap = sheen.EndCap = LineCap.Round;
-                    g.DrawLine(sheen, 16f, 2f, Math.Max(22f, e.ToolStrip.Width - 16f), 2f);
                 }
             }
             finally
@@ -114,6 +108,8 @@ namespace PhoneInput
             {
                 e.TextColor = Theme.MenuText;
             }
+            // ClearType tints glyph edges on dark surfaces; grayscale stays neutral.
+            e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             base.OnRenderItemText(e);
         }
 
@@ -170,7 +166,7 @@ namespace PhoneInput
 
     internal sealed class GlassContextMenuStrip : ContextMenuStrip
     {
-        private const float CornerRadius = 14f;
+        private const float CornerRadius = 11f;
 
         public GlassContextMenuStrip()
         {

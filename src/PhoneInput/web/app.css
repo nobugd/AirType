@@ -177,9 +177,9 @@ li + li { border-top: 1px solid var(--line); }
   max-height: min(260px, calc(100vh - 28px));
   padding: 10px 13px;
   border-radius: 14px;
-  background: #17283ff2;
+  background: #18212cf5;
   color: #f7fbff;
-  box-shadow: 0 12px 34px #10233e52, inset 0 0 0 1px #ffffff24, inset 0 1px #ffffff1f;
+  box-shadow: 0 12px 34px #10233e52, inset 0 0 0 1px #ffffff1a, inset 0 1px #ffffff14;
   font-size: 13px;
   line-height: 1.65;
   white-space: pre-wrap;
