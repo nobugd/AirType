@@ -25,6 +25,7 @@ namespace PhoneInput
         {
             public DateTime Time;
             public string Preview;
+            public string Text;
             public int Length;
         }
 
@@ -441,6 +442,7 @@ namespace PhoneInput
                 if (i > 0) sb.Append(',');
                 sb.Append("{\"time\":").Append(JsonString(item.Time.ToString("HH:mm", CultureInfo.InvariantCulture)));
                 sb.Append(",\"preview\":").Append(JsonString(item.Preview));
+                sb.Append(",\"text\":").Append(JsonString(item.Text));
                 sb.Append(",\"length\":").Append(item.Length.ToString(CultureInfo.InvariantCulture)).Append('}');
             }
             sb.Append("]}");
@@ -574,7 +576,7 @@ namespace PhoneInput
                 int length = text.Length;
                 PostToUi(delegate
                 {
-                    _recent.Insert(0, new RecentItem { Time = time, Preview = preview, Length = length });
+                    _recent.Insert(0, new RecentItem { Time = time, Preview = preview, Text = text, Length = length });
                     if (_recent.Count > 5)
                     {
                         _recent.RemoveAt(5);

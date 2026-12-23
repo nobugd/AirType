@@ -156,7 +156,7 @@ p { color: var(--muted); }
 }
 .recent-head { min-width: 0; gap: 12px; justify-content: space-between; border-bottom: 1px solid var(--line); }
 h2 { font-size: 18px; white-space: nowrap; }
-#sentMeta, .recent-time { flex: none; color: var(--muted); font-size: 13px; white-space: nowrap; }
+#sentMeta, .recent-time { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
 #empty { padding-bottom: 24px; }
 .papers { width: 112px; margin-bottom: 12px; filter: drop-shadow(0 8px 9px #26589625); }
 #empty strong { font-size: 16px; }
@@ -176,7 +176,35 @@ ol {
 li { display: flex; align-items: center; gap: 14px; min-width: 0; max-width: 100%; }
 li + li { border-top: 1px solid var(--line); }
 .recent-preview, #networkLabel { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.recent-preview { flex: 1 1 0; width: 0; user-select: text; font-size: 15px; }
+.recent-preview { flex: 1 1 0; width: 0; user-select: text; font-size: 13px; line-height: 1.5; }
+.recent-preview:focus { outline: none; }
+.keyboard .recent-preview:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+#recentTip {
+  position: fixed;
+  z-index: 8;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 28px));
+  max-height: min(260px, calc(100vh - 28px));
+  padding: 10px 13px;
+  border-radius: 14px;
+  background: #17283ff2;
+  color: #f7fbff;
+  box-shadow: 0 12px 34px #10233e52, inset 0 0 0 1px #ffffff24, inset 0 1px #ffffff1f;
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 120ms, visibility 0s linear 120ms;
+}
+#recentTip.is-visible { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 120ms, visibility 0s; }
+#recentTip::-webkit-scrollbar { width: 6px; }
+#recentTip::-webkit-scrollbar-thumb { background: #ffffff38; border-radius: 6px; }
 footer { justify-content: space-between; gap: 12px; padding: 0 36px 14px 24px; font-size: 13px; color: #354a64; }
 .hint { flex: none; gap: 4px; }
 #networkPill { min-width: 0; padding: 0 10px; height: 36px; border-radius: 12px; }

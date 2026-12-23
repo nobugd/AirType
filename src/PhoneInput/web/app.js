@@ -9,11 +9,47 @@
   const copy = byId('btnCopy');
   const refresh = byId('refreshPill');
   const toast = byId('toast');
+  const recentTip = byId('recentTip');
   const bridge = window.chrome && window.chrome.webview;
   let expanded = null;
   let toastTimer;
+  let tipTimer;
   let lastTotal;
   let networks = [];
+
+  function hideRecentTip() {
+    clearTimeout(tipTimer);
+    recentTip.classList.remove('is-visible');
+    recentTip.setAttribute('aria-hidden', 'true');
+  }
+
+  function scheduleHideRecentTip() {
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(hideRecentTip, 160);
+  }
+
+  function showRecentTip(anchor, text) {
+    clearTimeout(tipTimer);
+    recentTip.textContent = text;
+    recentTip.style.maxHeight = 'none';
+    recentTip.classList.add('is-visible');
+    recentTip.setAttribute('aria-hidden', 'false');
+    const margin = 14, maxHeightLimit = 260;
+    const rect = anchor.getBoundingClientRect();
+    const naturalHeight = recentTip.scrollHeight;
+    const width = recentTip.offsetWidth;
+    const below = innerHeight - rect.bottom - margin;
+    const above = rect.top - margin;
+    const maxHeight = Math.max(88, Math.min(maxHeightLimit, Math.max(below, above)));
+    const showBelow = below >= Math.min(naturalHeight, 180) || below >= above;
+    const height = Math.min(naturalHeight, maxHeight);
+    // Overlap the source row by one pixel so the pointer never crosses another row.
+    const top = Math.max(margin, Math.min(showBelow ? rect.bottom - 1 : rect.top + 1 - height, innerHeight - margin - height));
+    const left = Math.max(margin, Math.min(rect.right - width, innerWidth - margin - width));
+    recentTip.style.maxHeight = maxHeight + 'px';
+    recentTip.style.left = Math.round(left) + 'px';
+    recentTip.style.top = Math.round(top) + 'px';
+  }
 
   function send(action, address) {
     if (bridge) bridge.postMessage({ action, address });
@@ -64,6 +100,7 @@
 
   function renderRecent(s) {
     const list = byId('recentBody');
+    hideRecentTip();
     byId('sentMeta').textContent = '共 ' + s.sentTotal + ' 条';
     byId('empty').hidden = s.recent.length !== 0;
     list.hidden = !s.recent.length;
@@ -72,7 +109,13 @@
       const row = document.createElement('li');
       const preview = document.createElement('span');
       preview.className = 'recent-preview';
-      preview.textContent = preview.title = item.preview;
+      preview.textContent = item.preview;
+      preview.tabIndex = 0;
+      const fullText = item.text || item.preview;
+      row.addEventListener('mouseenter', () => showRecentTip(row, fullText));
+      row.addEventListener('mouseleave', scheduleHideRecentTip);
+      preview.addEventListener('focus', () => showRecentTip(row, fullText));
+      preview.addEventListener('blur', scheduleHideRecentTip);
       const meta = document.createElement('span');
       meta.className = 'recent-time';
       meta.textContent = item.time + ' · ' + item.length + ' 字';
@@ -127,6 +170,11 @@
     toastTimer = setTimeout(() => toast.classList.remove('is-visible'), message.error ? 4000 : 2100);
   }
 
+  recentTip.addEventListener('mouseenter', () => clearTimeout(tipTimer));
+  recentTip.addEventListener('mouseleave', scheduleHideRecentTip);
+  byId('recentBody').addEventListener('scroll', hideRecentTip, { passive: true });
+  window.addEventListener('blur', hideRecentTip);
+
   byId('btnMin').onclick = () => send('minimize');
   byId('btnClose').onclick = () => send('close');
   copy.onclick = () => send('copy');
@@ -142,7 +190,10 @@
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Tab' || event.key.startsWith('Arrow')) document.body.classList.add('keyboard');
-    if (event.key === 'Escape') closePopover(true);
+    if (event.key === 'Escape') {
+      hideRecentTip();
+      closePopover(true);
+    }
     if (expanded === network && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault();
       const items = Array.from(menu.children);
