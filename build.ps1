@@ -7,28 +7,39 @@
   - .NET Framework 4.8（使用系统自带 csc.exe 编译，无需 dotnet SDK / MSVC）
   - 运行需已安装 Microsoft Edge WebView2 Runtime（Windows 11 通常自带）
 
+版本：
+  - 完整版 dist\AirType.exe         全部 5 种悬浮外观（含金渐层与 Lucky 图集）
+  - 精简版 dist\AirType-Lite.exe    仅保留白色趴趴猫（不含其他外观与图集资源）
+
 输入：
   - src\PhoneInput\*.cs                C# 源码（含桌面 WebView2 界面与手机页面的内嵌资源）
   - src\PhoneInput\web\*               桌面端 WebView2 界面（index.html / app.css / app.js）
   - src\PhoneInput\mobile\*            手机端输入页面（index.html / app.css / app.js）
+  - src\PhoneInput\sprites\*           白色小猫与完整版宠物图集
   - src\PhoneInput\app.manifest        应用清单（DPI 感知等）
   - assets\app.ico                     程序与托盘图标
   - QRCoder.dll / QRCoder.LICENSE.txt  二维码生成库及许可
   - lib\WebView2\*                     手动引入的 WebView2 托管程序集、x64 Loader 与许可
 
 输出：
-  - dist\AirType.exe                   应用主程序
+  - dist\AirType.exe                   完整版主程序
+  - dist\AirType-Lite.exe              精简版主程序
   - dist\*.dll                         运行所需依赖（QRCoder、WebView2）
   - dist\*.txt                         第三方许可文件
 
 用法（在项目根目录执行）：
-  powershell -ExecutionPolicy Bypass -File .\build.ps1
+  powershell -ExecutionPolicy Bypass -File .\build.ps1                 # 同时构建完整版和精简版
+  powershell -ExecutionPolicy Bypass -File .\build.ps1 -Edition Full   # 只构建完整版
+  powershell -ExecutionPolicy Bypass -File .\build.ps1 -Edition Lite   # 只构建精简版
 
 注意：构建前请先退出正在运行的轻语（托盘 / 悬浮球右键“退出轻语”），
       否则 dist 下的文件被占用会导致复制或覆盖失败。
 #>
 [CmdletBinding()]
-param()
+param(
+    [ValidateSet('All', 'Full', 'Lite')]
+    [string]$Edition = 'All'
+)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -63,40 +74,13 @@ try {
         Remove-Item -LiteralPath $legacy -Force
     }
 
-    $out = Join-Path $dist 'AirType.exe'
-    if (Test-Path -LiteralPath $out) {
-        Remove-Item -LiteralPath $out -Force
-    }
-
     $icon = Join-Path $root 'assets\app.ico'
     $manifest = Join-Path $sourceDir 'app.manifest'
     $sources = Get-ChildItem -LiteralPath $sourceDir -Recurse -Filter '*.cs' |
         Sort-Object FullName |
         ForEach-Object { $_.FullName }
 
-    $cscArgs = @(
-        '/nologo',
-        '/target:winexe',
-        '/platform:anycpu',
-        '/optimize+',
-        '/debug-',
-        '/codepage:65001',
-        '/warn:4',
-        "/out:$out",
-        "/win32manifest:$manifest"
-    )
-    if (Test-Path -LiteralPath $icon) {
-        $cscArgs += "/win32icon:$icon"
-    }
-
-    $cscArgs += @(
-        '/r:System.dll',
-        '/r:System.Core.dll',
-        '/r:System.Drawing.dll',
-        '/r:System.Windows.Forms.dll',
-        "/r:$(Join-Path $root 'QRCoder.dll')",
-        "/r:$(Join-Path $webViewDir 'Microsoft.Web.WebView2.Core.dll')",
-        "/r:$(Join-Path $webViewDir 'Microsoft.Web.WebView2.WinForms.dll')",
+    $baseResources = @(
         "/resource:$(Join-Path $sourceDir 'corners.js'),PhoneInput.corners.js",
         "/resource:$(Join-Path $mobileDir 'index.html'),PhoneInput.mobile.index.html",
         "/resource:$(Join-Path $mobileDir 'app.css'),PhoneInput.mobile.app.css",
@@ -121,7 +105,10 @@ try {
         "/resource:$(Join-Path $sourceDir 'sprites\cat-peek.png'),PhoneInput.sprites.cat-peek.png",
         "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-perk.png'),PhoneInput.sprites.cat-peek-perk.png",
         "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-bottom-perk.png'),PhoneInput.sprites.cat-peek-bottom-perk.png",
-        "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-bottom.png'),PhoneInput.sprites.cat-peek-bottom.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-bottom.png'),PhoneInput.sprites.cat-peek-bottom.png"
+    )
+
+    $fullOnlyResources = @(
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-idle.png'),PhoneInput.sprites.goldcat-idle.png",
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-play-blink.png'),PhoneInput.sprites.goldcat-play-blink.png",
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-play-look.png'),PhoneInput.sprites.goldcat-play-look.png",
@@ -141,15 +128,68 @@ try {
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-bottom.png'),PhoneInput.sprites.goldcat-peek-bottom.png",
         "/resource:$(Join-Path $sourceDir 'sprites\lucky-atlas.png'),PhoneInput.sprites.lucky-atlas.png"
     )
-    $cscArgs += $sources
 
-    & $csc @cscArgs
-    if ($LASTEXITCODE -ne 0) {
-        throw "编译失败（csc 退出码 $LASTEXITCODE）。"
+    function Build-Edition {
+        param(
+            [string]$Label,
+            [string]$OutputName,
+            [bool]$IsLite
+        )
+
+        $out = Join-Path $dist $OutputName
+        if (Test-Path -LiteralPath $out) {
+            Remove-Item -LiteralPath $out -Force
+        }
+
+        $cscArgs = @(
+            '/nologo',
+            '/target:winexe',
+            '/platform:anycpu',
+            '/optimize+',
+            '/debug-',
+            '/codepage:65001',
+            '/warn:4',
+            "/out:$out",
+            "/win32manifest:$manifest"
+        )
+        if ($IsLite) {
+            $cscArgs += '/define:LITE'
+        }
+        if (Test-Path -LiteralPath $icon) {
+            $cscArgs += "/win32icon:$icon"
+        }
+
+        $cscArgs += @(
+            '/r:System.dll',
+            '/r:System.Core.dll',
+            '/r:System.Drawing.dll',
+            '/r:System.Windows.Forms.dll',
+            "/r:$(Join-Path $root 'QRCoder.dll')",
+            "/r:$(Join-Path $webViewDir 'Microsoft.Web.WebView2.Core.dll')",
+            "/r:$(Join-Path $webViewDir 'Microsoft.Web.WebView2.WinForms.dll')"
+        )
+        $cscArgs += $baseResources
+        if (-not $IsLite) {
+            $cscArgs += $fullOnlyResources
+        }
+        $cscArgs += $sources
+
+        & $csc @cscArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "编译失败：$Label（csc 退出码 $LASTEXITCODE）。"
+        }
+
+        $exe = Get-Item -LiteralPath $out
+        Write-Host ("构建成功：{0} - {1} ({2:N0} 字节)" -f $Label, $exe.FullName, $exe.Length)
     }
 
-    $exe = Get-Item -LiteralPath $out
-    Write-Host ("构建成功：{0} ({1:N0} 字节)" -f $exe.FullName, $exe.Length)
+    if ($Edition -eq 'Full' -or $Edition -eq 'All') {
+        Build-Edition -Label '完整版' -OutputName 'AirType.exe' -IsLite $false
+    }
+    if ($Edition -eq 'Lite' -or $Edition -eq 'All') {
+        Build-Edition -Label '精简版' -OutputName 'AirType-Lite.exe' -IsLite $true
+    }
+
     Write-Host ("输出目录：{0}" -f $dist)
 }
 finally {

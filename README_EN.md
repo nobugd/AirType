@@ -34,7 +34,7 @@ Voice input at a desktop usually means a specific input method, a PC microphone,
 - **Phone page:** the phone page shares the new branding and light glass styling, makes room for the on-screen keyboard, and keeps focus and keyboard open while sending without reloading.
 - **Enter to send:** press `Enter` to send to the PC (`Shift+Enter` inserts a newline; `Ctrl/Cmd+Enter` also sends). Enter used to confirm an IME candidate never sends. In live-sync mode Enter stays a newline so already-synced text is not sent twice.
 - **Two phone modes:** the toggle below the text box switches between "Click to send" and "Live sync". Live sync incrementally mirrors insertions, deletions, edits and clearing from the phone to the currently focused PC input. When the PC input loses focus, syncing stops, the phone switches back to Click to send and clears its text box so stale content cannot be auto-filled into the next field.
-- **Floating ball appearance:** the "Floating ball appearance" submenu (on the context menu or the main-window settings button) offers five modes: glass orb, cat head, cream-white lounging cat, golden-shaded lounging cat and Lucky (blue-grey harness, animated full body). See "Floating ball and pet guide" below for shapes, colors, animations and best-fit scenarios.
+- **Floating ball appearance:** in the full edition, "Floating ball appearance" (context menu or main-window settings button) offers five modes: glass orb, cat head, cream-white lounging cat, golden-shaded lounging cat and Lucky (blue-grey harness, animated full body). The Lite edition keeps only the cream-white lounging cat. See "Floating ball and pet guide" below for shapes, colors, animations and best-fit scenarios.
 - **Switching pets and floating ball:** change the appearance from the main-window settings button, the floating-ball context menu or the tray icon menu. The change applies immediately and is remembered on the next launch.
 - **Manual resizing:** "Floating ball size" in the context menu or main-window settings menu offers Grow/Shrink 10% plus Small (85%), Standard (100%), Default (120%), Large (150%) and Extra large (200%) presets. Hold `Ctrl` and scroll over the floating ball or pet for continuous 8% steps. Size is limited to **80%–200%** with a **120%** default, applies to every appearance, is saved automatically and stays inside the current screen work area.
 - **Hover bubble:** hovering the floating ball or cat shows a status bubble saying "轻语 AirType · 单击打开，拖动移动，右键更多" (click to open, drag to move, right-click for more). The bubble sizes itself to its text, prefers to sit above the icon, and wraps long messages.
@@ -93,12 +93,24 @@ Lucky uses the new 8×11 atlas standard, with a more realistic and varied action
 - **Cat head:** draws only the cat face without the outer glass circle, for a more compact presence.
 - Every appearance can still be dragged to any screen edge to tuck away, revealed by hovering, clicked to reopen the main window and right-clicked for the menu. If you hide the floating ball, show it again from the main-window settings button or the tray menu.
 
+## Two editions: Full and Lite
+
+| Edition | Executable | Release asset | Floating appearances and resources |
+| --- | --- | --- | --- |
+| **Full** | `AirType.exe` | `AirType-v1.0.1-win-x64.zip` | All five appearances: glass orb, cat head, cream-white lounging cat, golden-shaded lounging cat and Lucky (all sprites plus the 8×11 atlas) |
+| **Lite** | `AirType-Lite.exe` | `AirType-Lite-v1.0.1-win-x64.zip` | Only the **cream-white lounging cat (animated full body)**; no glass orb, cat head, golden cat or Lucky switcher, no golden-cat sprites or Lucky atlas in the binary, and the "Floating ball appearance" menu is hidden. Themes, phone click-send/live-sync, Enter-to-send, resizing, tray and all other features match the Full edition |
+
+> Lite ignores any saved appearance preference from Full and always starts as the cream-white cat. Both editions can be kept on the same PC. Approximate size: Lite 1 MB, Full 5 MB.
+
 ## Download and launch
 
-The repository already includes a runnable `dist/` folder. You can also download the [latest Windows package](https://github.com/nobugd/AirType/releases/latest) (unzip, then run `AirType.exe`):
+The repository's `dist/` contains both `AirType.exe` (Full) and `AirType-Lite.exe` (Lite); you can also download the matching package from the [latest Windows release](https://github.com/nobugd/AirType/releases/latest):
+
+- Full: `AirType-v1.0.1-win-x64.zip` → run `AirType.exe`
+- Lite: `AirType-Lite-v1.0.1-win-x64.zip` → run `AirType-Lite.exe` (cream-white cat only)
 
 1. Download the repository, or use **Code → Download ZIP** at the top right of the page.
-2. Unzip it and run `dist\AirType.exe`.
+2. Unzip it and run `dist\AirType.exe` (Full) or `dist\AirType-Lite.exe` (Lite).
 3. If Windows Firewall asks on first launch, allow AirType on **Private networks**.
 4. Scan the QR code on the left of the window with your phone, and open the input page in your phone browser.
 
@@ -107,7 +119,8 @@ Or from a terminal:
 ```powershell
 git clone https://github.com/nobugd/AirType.git
 cd AirType
-Start-Process .\dist\AirType.exe
+Start-Process .\dist\AirType.exe          # Full
+Start-Process .\dist\AirType-Lite.exe     # Lite (cream-white cat only)
 ```
 
 Requires Windows 10 / 11 (x64) and the Microsoft Edge WebView2 Runtime (usually already present on Windows 11). `dist/` also contains the QRCoder and WebView2 components the app needs at runtime.
@@ -218,10 +231,12 @@ One message is limited to 10,000 characters. Chinese, English, punctuation and l
 Requires Windows 10 / 11 (x64), the `csc.exe` shipped with .NET Framework 4.8, and the reference assemblies in `lib/WebView2/`. Quit any running AirType instance, then run this from the project root:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1                 # build both editions
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Edition Full   # Full only
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Edition Lite   # Lite only
 ```
 
-This produces `dist\AirType.exe` plus the dependency files it needs. See the [pet asset specification](docs/PET_ASSET_SPEC.md) for the atlas format, animation rows and acceptance checklist when adding a new pet. Source and resources:
+This produces `dist\AirType.exe` (Full), `dist\AirType-Lite.exe` (Lite, compiled with `LITE` and embedding only the cream-white `cat-*.png` sprites) plus the runtime dependencies. See the [pet asset specification](docs/PET_ASSET_SPEC.md) for the atlas format, animation rows and acceptance checklist when adding a new pet. Source and resources:
 
 ```text
 src/PhoneInput/

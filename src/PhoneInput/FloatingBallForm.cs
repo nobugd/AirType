@@ -149,6 +149,9 @@ namespace PhoneInput
         {
             _openAction = openAction;
             _mode = mode;
+#if LITE
+            _mode = FloatingBallMode.PetCat;
+#endif
 
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
@@ -402,6 +405,9 @@ namespace PhoneInput
 
         public void SetAppearance(FloatingBallMode mode)
         {
+#if LITE
+            mode = FloatingBallMode.PetCat;
+#endif
             if (_mode == mode) return;
             Point center = new Point(Left + Width / 2, Top + Height / 2);
             _mode = mode;

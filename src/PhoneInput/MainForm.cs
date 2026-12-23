@@ -75,6 +75,9 @@ namespace PhoneInput
 
         private static FloatingBallMode LoadAppearancePreference()
         {
+#if LITE
+            return FloatingBallMode.PetCat;
+#else
             try
             {
                 if (File.Exists(AppearancePreference))
@@ -89,6 +92,7 @@ namespace PhoneInput
             }
             catch (Exception) { }
             return File.Exists(CatPreference) ? FloatingBallMode.CatHead : FloatingBallMode.Glass;
+#endif
         }
 
         private static bool LoadThemePreference()
@@ -932,7 +936,11 @@ namespace PhoneInput
             menu.Items.Add(openItem);
             menu.Items.Add(copyItem);
             menu.Items.Add(refreshItem);
-            menu.Items.Add(BuildAppearanceMenu());
+            ToolStripMenuItem appearanceMenu = BuildAppearanceMenu();
+            if (appearanceMenu != null)
+            {
+                menu.Items.Add(appearanceMenu);
+            }
             menu.Items.Add(BuildSizeMenu());
             menu.Items.Add(BuildSettingsMenu());
             menu.Items.Add(ballItem);
@@ -986,6 +994,9 @@ namespace PhoneInput
 
         private ToolStripMenuItem BuildAppearanceMenu()
         {
+#if LITE
+            return null;
+#else
             ToolStripMenuItem appearance = new ToolStripMenuItem("悬浮球外观");
             ContextMenuStrip choices = CreateStyledMenu();
             choices.ShowCheckMargin = true;
@@ -1014,6 +1025,7 @@ namespace PhoneInput
             };
             appearance.DropDown = choices;
             return appearance;
+#endif
         }
 
         private float CurrentBallScale()
@@ -1150,6 +1162,9 @@ namespace PhoneInput
 
         private void SetAppearance(FloatingBallMode mode)
         {
+#if LITE
+            mode = FloatingBallMode.PetCat;
+#endif
             if (_appearance == mode) return;
             _appearance = mode;
             if (_ball != null && !_ball.IsDisposed)
@@ -1228,7 +1243,11 @@ namespace PhoneInput
 
             menu.Items.Add(copyItem);
             menu.Items.Add(refreshItem);
-            menu.Items.Add(BuildAppearanceMenu());
+            ToolStripMenuItem appearanceMenu = BuildAppearanceMenu();
+            if (appearanceMenu != null)
+            {
+                menu.Items.Add(appearanceMenu);
+            }
             menu.Items.Add(BuildSizeMenu());
             menu.Items.Add(BuildSettingsMenu());
             menu.Items.Add(ballItem);

@@ -34,7 +34,7 @@
 - **手机端**：手机页同步使用新品牌和轻量玻璃样式，为屏幕键盘留出空间，发送时保持输入焦点和键盘，不刷新页面。
 - **回车发送**：输入完成后直接按 `Enter` 即可发送到电脑（`Shift+Enter` 换行，`Ctrl/Cmd+Enter` 也可发送）；输入法候选词确认时的回车不会误发送。实时同步模式下 `Enter` 保持换行，避免已经同步的文字被重复发送。
 - **手机端双模式**：输入框下方可一键切换「点击发送」与「实时同步」。实时同步会把手机输入框里的新增、删减、改写和清空增量地同步到电脑当前输入框；电脑输入框失焦后自动停止同步、切回点击发送，并清空手机输入框，避免旧内容被带到下一个输入框。
-- **悬浮球外观**：右键菜单或主界面设置按钮的「悬浮球外观」提供 5 种形态：玻璃球、小猫头像、趴趴猫·奶白（动态全身）、趴趴猫·金渐层（动态全身）、Lucky·灰蓝胸背带（动态全身）。每种外观的形态、颜色、动画与适用场景见下文「悬浮球与宠物图鉴」。
+- **悬浮球外观**：完整版的右键菜单或主界面设置按钮的「悬浮球外观」提供 5 种形态：玻璃球、小猫头像、趴趴猫·奶白（动态全身）、趴趴猫·金渐层（动态全身）、Lucky·灰蓝胸背带（动态全身）；精简版只保留趴趴猫·奶白。每种外观的形态、颜色、动画与适用场景见下文「悬浮球与宠物图鉴」。
 - **宠物与悬浮球切换**：可从主界面设置按钮、悬浮球右键菜单或系统托盘右键菜单切换外观；切换立即生效并自动保存，下次启动继续使用上次选择。
 - **手动调整大小**：右键菜单或主界面设置按钮的「悬浮球大小」提供放大/缩小 10%、小（85%）、标准（100%）、默认（120%）、大（150%）、特大（200%）预设；鼠标停在悬浮球/宠物上按住 `Ctrl` 滚动滚轮也可连续缩放。范围限制为 **80%–200%**，默认 **120%**，调整后自动保存并约束在屏幕内。
 - **悬浮气泡**：鼠标停留在悬浮球或趴趴猫上会弹出提示气泡，显示「轻语 AirType · 单击打开，拖动移动，右键更多」；气泡按文字自适应宽度并优先显示在图标上方，长提示自动换行。
@@ -93,12 +93,24 @@ Lucky 使用新的 8×11 图集规范，动作比趴趴猫更接近真实猫咪�
 - **小猫头像**：只绘制猫脸，不再叠加外层玻璃圆圈，适合更紧凑的桌面布局。
 - 无论选择哪一种外观，都可以拖到屏幕四边自动收起、悬停展开、单击重新打开主窗口、右键打开菜单；隐藏悬浮球后，可在主界面设置按钮或托盘菜单中重新显示。
 
+## 两个版本：完整版与精简版
+
+| 版本 | 程序文件名 | 发布包 | 悬浮外观与资源 |
+| --- | --- | --- | --- |
+| **完整版** | `AirType.exe` | `AirType-v1.0.1-win-x64.zip` | 保留全部 5 种外观：玻璃球、小猫头像、趴趴猫·奶白、趴趴猫·金渐层、Lucky（含全部精灵与 8×11 图集） |
+| **精简版** | `AirType-Lite.exe` | `AirType-Lite-v1.0.1-win-x64.zip` | 只保留**趴趴猫 · 奶白（动态全身）**这一只宠物；移除玻璃球、小猫头像、金渐层与 Lucky 的切换入口，不内嵌金渐层精灵和 Lucky 图集资源；隐藏「悬浮球外观」菜单。主题、手机点击发送/实时同步、回车发送、尺寸调整、托盘与其余功能与完整版一致 |
+
+> 精简版会忽略完整版保存的外观偏好，启动后始终使用白色趴趴猫；两版可以放在同一台电脑上分别运行。体积上精简版约 1 MB，完整版约 5 MB。
+
 ## 下载与启动
 
-仓库已包含可直接运行的 `dist/` 目录；也可以直接下载 [最新 Windows 打包版本](https://github.com/nobugd/AirType/releases/latest)（解压后运行 `AirType.exe`）：
+仓库的 `dist/` 已同时包含完整版 `AirType.exe` 和精简版 `AirType-Lite.exe`；也可以从 [最新 Windows 打包版本](https://github.com/nobugd/AirType/releases/latest) 下载对应压缩包：
+
+- 完整版：`AirType-v1.0.1-win-x64.zip`，解压后运行 `AirType.exe`
+- 精简版：`AirType-Lite-v1.0.1-win-x64.zip`，解压后运行 `AirType-Lite.exe`（仅白色趴趴猫）
 
 1. 下载整个仓库，或点击页面右上角的 **Code → Download ZIP**。
-2. 解压后运行 `dist\AirType.exe`。
+2. 解压后运行 `dist\AirType.exe`（完整版）或 `dist\AirType-Lite.exe`（精简版）。
 3. 首次启动如弹出 Windows 防火墙提示，允许轻语 AirType 访问**专用网络**。
 4. 用手机扫描窗口左侧的二维码，在手机浏览器里打开输入页。
 
@@ -107,7 +119,8 @@ Lucky 使用新的 8×11 图集规范，动作比趴趴猫更接近真实猫咪�
 ```powershell
 git clone https://github.com/nobugd/AirType.git
 cd AirType
-Start-Process .\dist\AirType.exe
+Start-Process .\dist\AirType.exe          # 完整版
+Start-Process .\dist\AirType-Lite.exe     # 精简版（仅白色小猫）
 ```
 
 需要 Windows 10 / 11（x64）和 Microsoft Edge WebView2 Runtime（Windows 11 通常已自带）。`dist/` 中同时包含运行所需的 QRCoder 与 WebView2 组件。
@@ -218,10 +231,12 @@ Windows SendInput（Unicode 文本）
 需要 Windows 10 / 11（x64）、.NET Framework 4.8 自带的 `csc.exe`，以及 `lib/WebView2/` 中的引用程序集。先退出正在运行的轻语 AirType，再在项目根目录执行：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1                 # 同时构建完整版和精简版
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Edition Full   # 只构建完整版
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Edition Lite   # 只构建精简版
 ```
 
-构建后会生成 `dist\AirType.exe` 和所需依赖文件。新增宠物的图集格式、动画行定义和验收清单见 [宠物素材规范](docs/PET_ASSET_SPEC.md)。源码与资源在：
+构建后会生成 `dist\AirType.exe`（完整版）、`dist\AirType-Lite.exe`（精简版，编译时定义 `LITE` 并只嵌入 `cat-*.png` 白色小猫精灵）以及运行依赖。新增宠物的图集格式、动画行定义和验收清单见 [宠物素材规范](docs/PET_ASSET_SPEC.md)。源码与资源在：
 
 ```text
 src/PhoneInput/
