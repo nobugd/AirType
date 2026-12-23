@@ -68,10 +68,9 @@ namespace PhoneInput
 
         public void Draw(Form host, float scale)
         {
-            // Pane inset 10 + pane radius 32 = outer radius 42. All four centers align.
-            const float paneInset = 10f;
-            const float paneRadius = 32f;
-            float radius = (paneInset + paneRadius) * scale;
+            // One continuous rounded surface; no nested inner frame.
+            const float outerRadius = 42f;
+            float radius = outerRadius * scale;
             _margin = (int)Math.Ceiling(24f * scale);
             Follow(host);
             int width = host.Width + 2 * _margin;
@@ -105,7 +104,7 @@ namespace PhoneInput
                     float band = 4f * scale;
                     box.Inflate(-band, -band);
                     g.CompositingMode = CompositingMode.SourceCopy;
-                    using (GraphicsPath hole = Ui.RoundRect(box, radius - band))
+                    using (GraphicsPath hole = Ui.RoundRect(box, radius - band, radius))
                         g.FillPath(Brushes.Transparent, hole);
                 }
                 using (Graphics output = Graphics.FromImage(bitmap))
@@ -119,7 +118,7 @@ namespace PhoneInput
                 LayeredWindow.Present(this, bitmap);
             }
             float inset = 2f * scale;
-            using (GraphicsPath clip = Ui.RoundRect(new RectangleF(inset, inset, host.Width - 2 * inset, host.Height - 2 * inset), radius - inset))
+            using (GraphicsPath clip = Ui.RoundRect(new RectangleF(inset, inset, host.Width - 2 * inset, host.Height - 2 * inset), radius - inset, radius))
             {
                 Region old = host.Region;
                 host.Region = new Region(clip);

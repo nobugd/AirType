@@ -19,19 +19,9 @@ body {
   display: grid;
   grid-template-rows: 76px minmax(0,1fr) 70px;
   overflow: hidden;
-  background: radial-gradient(ellipse at 2% 0%, #fcfeff, transparent 58%), linear-gradient(120deg, #c9eaff, #e6ebff 75%, #e3ddff);
+  background: radial-gradient(ellipse at 2% 0%, #fcfeff, transparent 58%), radial-gradient(ellipse at 100% 100%, #f5f8ffa8, transparent 50%), linear-gradient(120deg, #d7efff, #e9edff 75%, #e6e1ff);
 }
 .sky { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; }
-.pane {
-  position: fixed;
-  inset: 10px;
-  z-index: -1;
-  border-radius: 32px;
-  clip-path: var(--outline);
-  background: linear-gradient(140deg, #ffffff55, #edf7ff1a);
-  backdrop-filter: blur(14px) saturate(125%);
-  box-shadow: inset 0 0 0 1px #ffffff66;
-}
 .mark { clip-path: var(--outline); }
 button, .hint, header, footer, .actions, .recent-head, #status { display: flex; align-items: center; }
 button {

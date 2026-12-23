@@ -33,6 +33,11 @@ namespace PhoneInput
     {
         public static GraphicsPath RoundRect(RectangleF r, float radius)
         {
+            return RoundRect(r, radius, radius);
+        }
+
+        public static GraphicsPath RoundRect(RectangleF r, float radius, float reachRadius)
+        {
             GraphicsPath path = new GraphicsPath();
             if (r.Width <= 0f || r.Height <= 0f)
             {
@@ -41,9 +46,12 @@ namespace PhoneInput
 
             // Two zero-curvature entries and a constant-radius middle arc.
             // Coefficients and angles match corners.js, including the arc center.
+            // reachRadius keeps an inset copy on the same transition profile as
+            // the source outer curve instead of scaling its reach with the radius.
             float half = Math.Min(r.Width, r.Height) / 2f;
             float rad = Math.Min(radius, half);
-            float reach = Math.Min(rad * .5f, half - rad);
+            float source = Math.Max(rad, reachRadius);
+            float reach = Math.Max(0f, Math.Min(source * 1.5f, half) - source);
             float a = rad * .04964148f, b = rad * .24007876f;
             float x = rad * .4539905f, y = rad * .89100652f;
             for (int i = 0; i < 4; i++)

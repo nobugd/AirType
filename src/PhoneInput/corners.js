@@ -3,9 +3,10 @@
 
   // Same profile as Ui.RoundRect. Each transition starts at zero curvature
   // and meets a circular arc at 27 degrees with the arc's tangent and curvature.
-  function outline(width, height, radius, inset) {
+  function outline(width, height, radius, inset, reachRadius) {
     const r = radius - inset;
-    const reach = Math.min(radius * 1.5, width / 2, height / 2) - radius;
+    const source = Math.max(reachRadius || radius, radius);
+    const reach = Math.max(0, Math.min(source * 1.5, width / 2, height / 2) - source);
     const cx = [width - radius, width - radius, radius, radius];
     const cy = [radius, height - radius, height - radius, radius];
     let path = '';
@@ -32,8 +33,9 @@
       const h = box ? box.blockSize : el.offsetHeight;
       const r = Math.min(+el.dataset.radius, w / 2, h / 2);
       if (!r) continue;
-      el.style.setProperty('--outline', outline(w, h, r, 0));
-      if (el.dataset.inset) el.style.setProperty('--inside', outline(w, h, r, +el.dataset.inset));
+      const reachRadius = el.dataset.reachRadius ? +el.dataset.reachRadius : 0;
+      el.style.setProperty('--outline', outline(w, h, r, 0, reachRadius));
+      if (el.dataset.inset) el.style.setProperty('--inside', outline(w, h, r, +el.dataset.inset, reachRadius));
     }
   });
   document.querySelectorAll('[data-radius]').forEach(el => observer.observe(el, { box: 'border-box' }));
