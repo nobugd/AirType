@@ -138,7 +138,8 @@ try {
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek.png'),PhoneInput.sprites.goldcat-peek.png",
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-perk.png'),PhoneInput.sprites.goldcat-peek-perk.png",
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-bottom-perk.png'),PhoneInput.sprites.goldcat-peek-bottom-perk.png",
-        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-bottom.png'),PhoneInput.sprites.goldcat-peek-bottom.png"
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-bottom.png'),PhoneInput.sprites.goldcat-peek-bottom.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\lucky-atlas.png'),PhoneInput.sprites.lucky-atlas.png"
     )
     $cscArgs += $sources
 

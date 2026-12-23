@@ -2,18 +2,70 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
 namespace PhoneInput
 {
+    internal static class BallScalePreference
+    {
+        public const float Min = 0.80f;
+        public const float Max = 2.00f;
+        public const float Default = 1.20f;
+
+        private static string FilePath
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "PhoneInput", "size.scale");
+            }
+        }
+
+        public static float Clamp(float value)
+        {
+            return Math.Max(Min, Math.Min(Max, value));
+        }
+
+        public static float Load()
+        {
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    float value;
+                    if (float.TryParse(File.ReadAllText(FilePath).Trim(), NumberStyles.Float,
+                        CultureInfo.InvariantCulture, out value))
+                    {
+                        return Clamp(value);
+                    }
+                }
+            }
+            catch (Exception) { }
+            return Default;
+        }
+
+        public static void Save(float value)
+        {
+            try
+            {
+                string path = FilePath;
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, Clamp(value).ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            catch (Exception) { }
+        }
+    }
+
     internal enum FloatingBallMode
     {
         Glass = 0,
         CatHead = 1,
         PetCat = 2,
-        GoldCat = 3
+        GoldCat = 3,
+        Lucky = 4
     }
 
     // Always-on-top floating ball / desktop cat rendered as a per-pixel alpha layered window.
@@ -34,6 +86,7 @@ namespace PhoneInput
         private const int WsExNoActivate = 0x08000000;
 
         private float _scale;
+        private float _userScale = BallScalePreference.Default;
         private readonly Action _openAction;
         private FloatingBallMode _mode;
         private readonly Timer _hoverTimer;
@@ -52,12 +105,15 @@ namespace PhoneInput
         private bool _hover;
         private bool _pressed;
         private bool _dragging;
+        private int _dragDirection;
+        private DateTime _dragStartedAt = DateTime.UtcNow;
         private Point _dragStartCursor;
         private Point _dragStartLocation;
         private int _status;
 
         // Full-body cat animation state
         private string _loadedSpritePrefix;
+        private Bitmap _luckyAtlas;
         private Bitmap _petIdle;
         private Bitmap _petPlayBlink;
         private Bitmap _petPlayLook;
@@ -108,6 +164,7 @@ namespace PhoneInput
             {
                 _scale = Math.Max(1f, screen.DpiX / 96f);
             }
+            _userScale = BallScalePreference.Load();
 
             LoadPetSprites();
             ApplyLogicalSize();
@@ -162,21 +219,84 @@ namespace PhoneInput
             };
         }
 
-        private bool IsPetMode { get { return _mode == FloatingBallMode.PetCat || _mode == FloatingBallMode.GoldCat; } }
-        private string ActiveSpritePrefix { get { return _mode == FloatingBallMode.GoldCat ? "goldcat" : "cat"; } }
+        private bool IsPetMode
+        {
+            get
+            {
+                return _mode == FloatingBallMode.PetCat || _mode == FloatingBallMode.GoldCat ||
+                    _mode == FloatingBallMode.Lucky;
+            }
+        }
+        private string ActiveSpritePrefix
+        {
+            get
+            {
+                if (_mode == FloatingBallMode.GoldCat) return "goldcat";
+                if (_mode == FloatingBallMode.Lucky) return "lucky";
+                return "cat";
+            }
+        }
         private float CurrentLogicalWidth { get { return IsPetMode ? PetLogicalWidth : LogicalSize; } }
         private float CurrentLogicalHeight { get { return IsPetMode ? PetLogicalHeight : LogicalSize; } }
         private float CurrentLogicalMargin { get { return IsPetMode ? PetLogicalMargin : LogicalMargin; } }
+        private float EffectiveScale { get { return _scale * _userScale; } }
+
+        public float UserScale { get { return _userScale; } }
+
+        public void SetUserScale(float value)
+        {
+            value = BallScalePreference.Clamp(value);
+            if (Math.Abs(value - _userScale) < 0.001f)
+            {
+                return;
+            }
+            Point center = new Point(Left + Width / 2, Top + Height / 2);
+            _userScale = value;
+            _peeking = false;
+            ApplyLogicalSize();
+            Rectangle area = Screen.FromPoint(center).WorkingArea;
+            int margin = (int)Math.Round(CurrentLogicalMargin * EffectiveScale);
+            int nx = Math.Max(area.Left - margin, Math.Min(center.X - Width / 2, area.Right - Width + margin));
+            int ny = Math.Max(area.Top - margin, Math.Min(center.Y - Height / 2, area.Bottom - Height + margin));
+            Location = new Point(nx, ny);
+            if (_edge != DockStyle.None)
+            {
+                SnapToEdge(area);
+            }
+            if (_bubble != null && !_bubble.IsDisposed)
+            {
+                _bubble.DismissImmediate();
+            }
+            BallScalePreference.Save(_userScale);
+            Render();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if ((ModifierKeys & Keys.Control) == Keys.Control)
+            {
+                float step = e.Delta > 0 ? 0.08f : -0.08f;
+                SetUserScale(_userScale + step);
+                ShowBubble("悬浮球大小：" + (int)Math.Round(_userScale * 100f) + "%", false, 950);
+                HandledMouseEventArgs handled = e as HandledMouseEventArgs;
+                if (handled != null)
+                {
+                    handled.Handled = true;
+                }
+            }
+        }
 
         private void ApplyLogicalSize()
         {
             ClientSize = new Size(
-                (int)Math.Round(CurrentLogicalWidth * _scale),
-                (int)Math.Round(CurrentLogicalHeight * _scale));
+                (int)Math.Round(CurrentLogicalWidth * EffectiveScale),
+                (int)Math.Round(CurrentLogicalHeight * EffectiveScale));
         }
 
         private void DisposePetSprites()
         {
+            if (_luckyAtlas != null) { _luckyAtlas.Dispose(); _luckyAtlas = null; }
             if (_petIdle != null) { _petIdle.Dispose(); _petIdle = null; }
             if (_petPlayBlink != null) { _petPlayBlink.Dispose(); _petPlayBlink = null; }
             if (_petPlayLook != null) { _petPlayLook.Dispose(); _petPlayLook = null; }
@@ -204,9 +324,18 @@ namespace PhoneInput
         private void LoadPetSprites()
         {
             string prefix = ActiveSpritePrefix;
-            if (_loadedSpritePrefix == prefix && _petIdle != null) return;
+            if (_loadedSpritePrefix == prefix && ((prefix == "lucky" && _luckyAtlas != null) ||
+                (prefix != "lucky" && _petIdle != null)))
+            {
+                return;
+            }
             DisposePetSprites();
             _loadedSpritePrefix = prefix;
+            if (prefix == "lucky")
+            {
+                _luckyAtlas = LoadSpriteResource("PhoneInput.sprites.lucky-atlas.png");
+                return;
+            }
             string p = "PhoneInput.sprites." + prefix + "-";
             _petIdle = LoadSpriteResource(p + "idle.png");
             _petPlayBlink = LoadSpriteResource(p + "play-blink.png");
@@ -282,7 +411,7 @@ namespace PhoneInput
             ApplyLogicalSize();
 
             Rectangle area = Screen.FromPoint(center).WorkingArea;
-            int margin = (int)Math.Round(CurrentLogicalMargin * _scale);
+            int margin = (int)Math.Round(CurrentLogicalMargin * EffectiveScale);
             int nx = Math.Max(area.Left - margin, Math.Min(center.X - Width / 2, area.Right - Width + margin));
             int ny = Math.Max(area.Top - margin, Math.Min(center.Y - Height / 2, area.Bottom - Height + margin));
             Location = new Point(nx, ny);
@@ -437,6 +566,8 @@ namespace PhoneInput
             _peeking = false;
             _pressed = true;
             _dragging = false;
+            _dragDirection = 0;
+            _dragStartedAt = DateTime.UtcNow;
             _dragStartCursor = Cursor.Position;
             _dragStartLocation = Location;
             Capture = true;
@@ -461,6 +592,12 @@ namespace PhoneInput
             if (!_dragging && (Math.Abs(dx) > 4 || Math.Abs(dy) > 4))
             {
                 _dragging = true;
+                _dragStartedAt = DateTime.UtcNow;
+                _dragDirection = dx >= 0 ? 1 : -1;
+            }
+            if (_dragging && Math.Abs(dx) > 3)
+            {
+                _dragDirection = dx > 0 ? 1 : -1;
             }
             if (!_dragging)
             {
@@ -469,7 +606,7 @@ namespace PhoneInput
             _edge = DockStyle.None;
             Point target = new Point(_dragStartLocation.X + dx, _dragStartLocation.Y + dy);
             Rectangle area = Screen.FromPoint(cursor).WorkingArea;
-            int margin = (int)Math.Round(CurrentLogicalMargin * _scale);
+            int margin = (int)Math.Round(CurrentLogicalMargin * EffectiveScale);
             int minX = area.Left - margin;
             int minY = area.Top - margin;
             int maxX = area.Right - Width + margin;
@@ -494,6 +631,7 @@ namespace PhoneInput
             if (_dragging) _petPhaseStart = DateTime.UtcNow;
             _pressed = false;
             _dragging = false;
+            _dragDirection = 0;
             if (Capture)
             {
                 Capture = false;
@@ -541,14 +679,14 @@ namespace PhoneInput
 
         private void SnapToEdge(Rectangle area)
         {
-            int margin = (int)Math.Round(CurrentLogicalMargin * _scale);
+            int margin = (int)Math.Round(CurrentLogicalMargin * EffectiveScale);
             int left = Left + margin - area.Left;
             int top = Top + margin - area.Top;
             int right = area.Right - Right + margin;
             int bottom = area.Bottom - Bottom + margin;
             int nearest = Math.Min(Math.Min(left, right), Math.Min(top, bottom));
             _edge = DockStyle.None;
-            if (nearest > 14f * _scale) return;
+            if (nearest > 14f * EffectiveScale) return;
             if (nearest == left) { _edge = DockStyle.Left; Left = area.Left - margin; }
             else if (nearest == right) { _edge = DockStyle.Right; Left = area.Right - Width + margin; }
             else if (nearest == top) { _edge = DockStyle.Top; Top = area.Top - margin; }
@@ -606,8 +744,8 @@ namespace PhoneInput
                 return;
             }
 
-            int width = (int)Math.Round(CurrentLogicalWidth * _scale);
-            int height = (int)Math.Round(CurrentLogicalHeight * _scale);
+            int width = (int)Math.Round(CurrentLogicalWidth * EffectiveScale);
+            int height = (int)Math.Round(CurrentLogicalHeight * EffectiveScale);
             if (width <= 0 || height <= 0)
             {
                 return;
@@ -667,7 +805,7 @@ namespace PhoneInput
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    g.ScaleTransform(_scale, _scale);
+                    g.ScaleTransform(EffectiveScale, EffectiveScale);
 
                     RectangleF clipBounds = new RectangleF(PetLogicalMargin, PetLogicalMargin,
                         PetLogicalWidth - PetLogicalMargin * 2f, PetLogicalHeight - PetLogicalMargin * 2f);
@@ -730,6 +868,11 @@ namespace PhoneInput
         private void DrawFullBodyCat(Graphics g)
         {
             double ms = (DateTime.UtcNow - _petPhaseStart).TotalMilliseconds;
+            if (_mode == FloatingBallMode.Lucky)
+            {
+                DrawLuckyCat(g, ms);
+                return;
+            }
             Bitmap sprite = PetFrame(ms) ?? _petIdle;
             if (sprite == null)
             {
@@ -756,6 +899,133 @@ namespace PhoneInput
             // 所有姿势共用落点和朝向，鼠标越过中线时也不会整只翻转。
             g.DrawImage(sprite, new RectangleF(cx - 46f, baseY - 69f, 92f, 69f));
             if (sprite == _petSleep1 || sprite == _petSleep2)
+            {
+                DrawSleepLetters(g, ms - SleepStartMs);
+            }
+        }
+
+        private void DrawLuckyCell(Graphics g, int row, int col, RectangleF destination)
+        {
+            if (_luckyAtlas == null)
+            {
+                return;
+            }
+            row = Math.Max(0, Math.Min(10, row));
+            col = Math.Max(0, Math.Min(7, col));
+            Rectangle source = new Rectangle(col * 192, row * 208, 192, 208);
+            g.DrawImage(_luckyAtlas, destination, source, GraphicsUnit.Pixel);
+        }
+
+        private void DrawLuckyCat(Graphics g, double ms)
+        {
+            int row = 0;
+            int col = 0;
+            bool sleeping = false;
+
+            if (_dragging)
+            {
+                int elapsed = Math.Max(0, (int)(DateTime.UtcNow - _dragStartedAt).TotalMilliseconds);
+                if (_dragDirection > 0)
+                {
+                    row = 1; // running-right
+                    col = (elapsed / 105) % 8;
+                }
+                else if (_dragDirection < 0)
+                {
+                    row = 2; // running-left
+                    col = (elapsed / 105) % 8;
+                }
+                else
+                {
+                    row = 4; // jumping anticipation frame
+                    col = 1;
+                }
+            }
+            else if (_hover)
+            {
+                if (ms < 100)
+                {
+                    row = 0;
+                    col = 0;
+                }
+                else
+                {
+                    row = 3; // waving
+                    col = (int)(((ms - 100) / 115) % 4);
+                }
+            }
+            else if (ms < 0 || _pressed)
+            {
+                row = 4;
+                col = 1;
+            }
+            else if (ms < 10000)
+            {
+                if ((ms >= 1100 && ms < 1260) || (ms >= 4730 && ms < 4870) || (ms >= 8950 && ms < 9170))
+                {
+                    row = 0;
+                    col = 4;
+                }
+                else if ((ms >= 2760 && ms < 3150) || (ms >= 6740 && ms < 7030) || (ms >= 7270 && ms < 7530))
+                {
+                    row = 3;
+                    col = (int)(ms / 115) % 4;
+                }
+                else if ((ms >= 2100 && ms < 3590) || (ms >= 6290 && ms < 8050))
+                {
+                    int frame = (int)(ms / 180) % 16;
+                    if (frame < 8)
+                    {
+                        row = 9;
+                        col = frame;
+                    }
+                    else
+                    {
+                        row = 10;
+                        col = frame - 8;
+                    }
+                }
+                else
+                {
+                    row = 0;
+                    col = (int)(ms / 450) % 6;
+                }
+            }
+            else if (ms < 12500)
+            {
+                row = 6; // waiting / drowsy
+                col = (int)((ms - 10000) / 230) % 6;
+            }
+            else if (ms < SleepStartMs)
+            {
+                row = 8; // review settling
+                col = Math.Min(2, (int)((ms - 12500) / 270));
+            }
+            else
+            {
+                row = 8; // eyes-closed review frames for sleep
+                col = ((int)((ms - SleepStartMs) / 1300) % 2 == 0) ? 3 : 4;
+                sleeping = true;
+            }
+
+            float cx = PetLogicalWidth / 2f;
+            float baseY = PetLogicalHeight - 10f;
+            for (int i = 4; i >= 1; i--)
+            {
+                float r = i / 4f;
+                float sw = 48f + 20f * r;
+                float sh = 6.5f + 7.5f * r;
+                int alpha = i == 1 ? 30 : (int)Math.Round(16 * (1f - r) + 4);
+                using (SolidBrush sb = new SolidBrush(Color.FromArgb(alpha, 56, 38, 24)))
+                {
+                    g.FillEllipse(sb, cx - sw / 2f, baseY - sh / 2f - 1.5f, sw, sh);
+                }
+            }
+
+            float height = 69f;
+            float width = height * 192f / 208f;
+            DrawLuckyCell(g, row, col, new RectangleF(cx - width / 2f, baseY - height, width, height));
+            if (sleeping)
             {
                 DrawSleepLetters(g, ms - SleepStartMs);
             }
@@ -798,6 +1068,11 @@ namespace PhoneInput
         private void DrawPeekingCat(Graphics g, RectangleF bounds)
         {
             bool side = _edge == DockStyle.Left || _edge == DockStyle.Right;
+            if (_mode == FloatingBallMode.Lucky)
+            {
+                DrawLuckyPeeking(g, bounds);
+                return;
+            }
             Bitmap sprite = side ? _petPeek : _petPeekBottom;
             if (sprite == null) return;
 
@@ -845,6 +1120,86 @@ namespace PhoneInput
                 // 竖耳帧左右各有 32 像素透明留白，取中间的正方形与原图逐像素对齐。
                 RectangleF source = new RectangleF((sprite.Width - sprite.Height) / 2f, 0, sprite.Height, sprite.Height);
                 g.DrawImage(sprite, new RectangleF(-half, -half, size, size), source, GraphicsUnit.Pixel);
+            }
+            finally
+            {
+                g.Restore(state);
+            }
+        }
+
+        private void DrawLuckyPeeking(Graphics g, RectangleF bounds)
+        {
+            bool side = _edge == DockStyle.Left || _edge == DockStyle.Right;
+            float amount = 0f;
+            float tilt = 0f;
+            bool perk = false;
+            if (_peeking)
+            {
+                double elapsed = (DateTime.UtcNow - _peekStarted).TotalMilliseconds;
+                if (elapsed < PeekInMs)
+                {
+                    amount = EaseOutBack((float)(elapsed / PeekInMs));
+                }
+                else if (elapsed < PeekInMs + PeekHoldMs)
+                {
+                    amount = 1f;
+                    float t = (float)((elapsed - PeekInMs) / PeekHoldMs);
+                    float beat = t < 0.45f ? t / 0.45f : (t - 0.45f) / 0.55f;
+                    float arc = (float)Math.Sin(Math.PI * beat);
+                    tilt = (t < 0.45f ? -8f : 6f) * arc * arc;
+                    perk = beat < 0.18f;
+                }
+                else if (elapsed < PeekInMs + PeekHoldMs + PeekOutMs)
+                {
+                    amount = 1f - EaseInBack((float)((elapsed - PeekInMs - PeekHoldMs) / PeekOutMs));
+                }
+            }
+
+            int row;
+            int col;
+            if (side)
+            {
+                row = _edge == DockStyle.Left ? 1 : 2;
+                col = perk ? 1 : 0;
+            }
+            else
+            {
+                row = 0;
+                col = perk ? 1 : 0;
+            }
+
+            float height = 69f;
+            float width = side ? 64f : 68f;
+            float minReveal = side ? SideReveal : VerticalReveal;
+            float reveal = minReveal + ((side ? 62f : 64f) - minReveal) * amount;
+            GraphicsState state = g.Save();
+            try
+            {
+                if (side)
+                {
+                    bool left = _edge == DockStyle.Left;
+                    float ax = left ? bounds.Left + reveal - width / 2f : bounds.Right - reveal + width / 2f;
+                    float ay = bounds.Top + bounds.Height / 2f;
+                    g.TranslateTransform(ax, ay);
+                    if (!left)
+                    {
+                        g.ScaleTransform(-1f, 1f);
+                    }
+                    g.RotateTransform(tilt);
+                }
+                else
+                {
+                    bool top = _edge == DockStyle.Top;
+                    float ax = bounds.Left + bounds.Width / 2f;
+                    float ay = top ? bounds.Top + reveal - height / 2f : bounds.Bottom - reveal + height / 2f;
+                    g.TranslateTransform(ax, ay);
+                    if (top)
+                    {
+                        g.ScaleTransform(1f, -1f);
+                    }
+                    g.RotateTransform(tilt);
+                }
+                DrawLuckyCell(g, row, col, new RectangleF(-width / 2f, -height / 2f, width, height));
             }
             finally
             {

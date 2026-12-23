@@ -32,8 +32,9 @@ Voice input at a desktop usually means a specific input method, a PC microphone,
 - **Step-by-step help:** the help button opens a three-step guide and LAN privacy notes; close it with the button or `Esc`.
 - **Main-window settings button:** a sliders icon button in the title bar opens the same quick menu under the button, with floating-ball appearance, close behavior, hide/show floating ball, copy pairing link, refresh QR and Exit. The button highlight resets automatically when the menu closes.
 - **Phone page:** the phone page shares the new branding and light glass styling, makes room for the on-screen keyboard, and keeps focus and keyboard open while sending without reloading.
-- **Floating ball appearance:** the "Floating ball appearance" submenu (on the context menu or the main-window settings button) offers four modes: glass orb, cat head, cream-white lounging cat and golden-shaded lounging cat. See "Floating ball and pet guide" below for shapes, colors, animations and best-fit scenarios.
+- **Floating ball appearance:** the "Floating ball appearance" submenu (on the context menu or the main-window settings button) offers five modes: glass orb, cat head, cream-white lounging cat, golden-shaded lounging cat and Lucky (blue-grey harness, animated full body). See "Floating ball and pet guide" below for shapes, colors, animations and best-fit scenarios.
 - **Switching pets and floating ball:** change the appearance from the main-window settings button, the floating-ball context menu or the tray icon menu. The change applies immediately and is remembered on the next launch.
+- **Manual resizing:** "Floating ball size" in the context menu or main-window settings menu offers Grow/Shrink 10% plus Small (85%), Standard (100%), Default (120%), Large (150%) and Extra large (200%) presets. Hold `Ctrl` and scroll over the floating ball or pet for continuous 8% steps. Size is limited to **80%–200%** with a **120%** default, applies to every appearance, is saved automatically and stays inside the current screen work area.
 - **Hover bubble:** hovering the floating ball or cat shows a status bubble saying "轻语 AirType · 单击打开，拖动移动，右键更多" (click to open, drag to move, right-click for more). The bubble sizes itself to its text, prefers to sit above the icon, and wraps long messages.
 - **Edge docking:** drag the floating ball to any screen edge and it eases out of the way while keeping a hover strip; approaching it smoothly reveals it again, and dragging it away keeps it on screen.
 - **Context menus:** rounded glass menus that switch between pale ice-blue glass for Aurora and crisp white minimal for Apple; hairline separators, hover highlights, a concentric rounded inner stroke, red exit items and checked appearance/settings submenus. Submenus switch directly on hover and collapse automatically when the pointer leaves the menu area or the window loses focus.
@@ -44,12 +45,19 @@ Voice input at a desktop usually means a specific input method, a PC microphone,
 
 The floating ball is a set of switchable desktop companions, not one fixed icon. Open **Floating ball appearance** from the main-window settings button, by right-clicking the floating ball or cat, or from the tray icon menu. The choice is saved automatically and does not require a restart.
 
+### All five appearances
+
+| Glass orb | Cat head | Lounging cat · cream-white | Lounging cat · golden shaded | Lucky · blue-grey harness |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/images/pet-glass.png" width="104" alt="Glass orb appearance"> | <img src="docs/images/pet-cathead.png" width="104" alt="Cat head appearance"> | <img src="docs/images/pet-cream.png" width="128" alt="Cream-white lounging cat"> | <img src="docs/images/pet-gold.png" width="128" alt="Golden-shaded lounging cat"> | <img src="docs/images/pet-lucky.png" width="128" alt="Lucky cat in blue-grey harness"> |
+
 | Appearance | Shape and color | Highlights | Best for |
 | --- | --- | --- | --- |
 | **Glass orb** | Translucent glass sphere with a highlight, rim refraction and a status dot | The lightest option; keeps the original glass look and edge docking | Long work sessions where the desktop should stay quiet |
 | **Cat head** | Just the cat face, with no outer glass circle | Smaller silhouette; keeps click-to-open, drag, context menu and edge docking | Cat fans who do not need a large animated pet |
 | **Lounging cat · cream-white (animated full body)** | Cream-white fur with soft orange-brown tabby markings, full-body lounging pose | Complete animation loop: blinking, looking around, raising a paw, yawning, sleeping and edge peeking | A calm desk companion that occasionally moves |
 | **Lounging cat · golden shaded (animated full body)** | Golden-brown gradient coat with warmer ears, cheeks and back | Same animations and interactions as the cream-white cat, with a different coat | Warm-toned desktops, or rotating between the two cats |
+| **Lucky · blue-grey harness (animated full body)** | A photo-inspired golden-brown round-faced cat wearing a blue-grey harness, driven by an 8×11 sprite atlas | Breathing, blinking, directional drag running, hover waving, jumping, drowsiness, eyes-closed sleeping and edge peeking, with 16 look directions | A more realistic cat with a richer action set |
 
 ### What the lounging cats do
 
@@ -62,6 +70,20 @@ Both coats share the same animation and interaction cycle, timed in real time:
 - **Press and drag:** while dragging, the cat holds a raised-paw pose instead of running other animations; releasing near a screen edge docks it smoothly.
 - **Edge peeking:** after tucking away, the cat peeks out at random every 3.8–7.6 seconds. The left/right edges show a side profile; the top/bottom edges show a front view. It perks its ears, tilts its head and bounces back before retreating.
 - **Status bubble:** hovering the floating ball or cat shows the hint bubble; errors use a red status dot, and long messages wrap automatically.
+
+### What Lucky (blue-grey harness) does
+
+<img src="docs/images/lucky-pet.png" width="96" alt="Lucky: golden-brown round-faced cat in a blue-grey harness">
+
+Lucky uses the new 8×11 atlas standard, with a more realistic and varied action set:
+
+- **Idle breathing:** a 6-frame loop with subtle breathing, blinking and weight shifts.
+- **16 look directions:** rows 9 and 10 provide 16 directions (22.5° per frame), cycling through glances while idle.
+- **Hover wave and press pose:** the pointer triggers a 4-frame wave; holding shows the jumping anticipation pose.
+- **Directional drag running:** dragging plays the 8-frame right or left running loop according to pointer motion.
+- **Drowsy and sleeping:** around 10 seconds it enters the waiting/drowsy loop; around 12.5 seconds it closes its eyes and sleeps with staggered `z` letters.
+- **Edge peeking:** side profiles appear on left/right edges and a front view on top/bottom edges, with ear perks, head tilts and spring-back.
+- **Asset standard:** atlas dimensions, row definitions, metadata and integration steps live in the [pet asset specification](docs/PET_ASSET_SPEC.md).
 
 ### Glass orb and cat head
 
@@ -105,7 +127,8 @@ Tips:
 - Hover a recent send to read the full-content card; click the card to copy that message.
 - Drag the floating ball to a screen edge and it eases away when the pointer leaves; hover the exposed edge to reveal it smoothly, and drag it away to keep it on screen.
 - Right-click the floating ball or cat to change its appearance, open Settings or exit; the main-window settings button opens the same quick menu.
-- To switch pets quickly, click the main-window settings button → "Floating ball appearance" and choose the glass orb, cat head, cream-white lounging cat or golden-shaded lounging cat.
+- To switch pets quickly, click the main-window settings button → "Floating ball appearance" and choose the glass orb, cat head, cream-white lounging cat, golden-shaded lounging cat or Lucky.
+- To make the pet bigger or smaller, right-click it → "Floating ball size" and pick a preset, or hold `Ctrl` and scroll the mouse wheel over it. The range is 80%–200%, with a 120% default.
 
 ## How it works
 
@@ -154,14 +177,19 @@ Make sure the phone and PC are on the same network and that AirType is allowed t
 
 ### Can I change the floating ball to a cat? Which pets are available?
 
-Yes. The main-window settings button, the floating-ball context menu and the tray icon menu all expose "Floating ball appearance" with four choices:
+Yes. The main-window settings button, the floating-ball context menu and the tray icon menu all expose "Floating ball appearance" with five choices:
 
 - Glass orb: a translucent glass sphere, the lightest option.
 - Cat head: just the cat face, with no outer glass circle.
 - Lounging cat · cream-white (animated full body): blinking, looking around, yawning, sleeping and edge peek animations.
 - Lounging cat · golden shaded (animated full body): the same actions with a warmer golden-brown coat.
+- Lucky · blue-grey harness (animated full body): a photo-inspired golden-brown round-faced cat with idle breathing, 16 look directions, waving, left/right running while dragged, drowsiness, sleeping and edge peeking.
 
 The selection applies immediately and is saved. See "Floating ball and pet guide" above for every action and interaction.
+
+### Can the floating ball or pet be resized? What are the limits?
+
+Yes. "Floating ball size" in the context menu or main-window settings menu offers "Grow 10%", "Shrink 10%" and 85% / 100% / 120% / 150% / 200% presets. While hovering the floating ball or pet, hold `Ctrl` and scroll the mouse wheel to adjust in 8% steps. The size is clamped to **80%–200%**, defaults to **120%**, applies to all appearances, persists across launches and stays inside the current screen work area.
 
 ### Does the settings button in the main window open the same menu?
 
@@ -183,15 +211,15 @@ Requires Windows 10 / 11 (x64), the `csc.exe` shipped with .NET Framework 4.8, a
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-This produces `dist\AirType.exe` plus the dependency files it needs. Source and resources:
+This produces `dist\AirType.exe` plus the dependency files it needs. See the [pet asset specification](docs/PET_ASSET_SPEC.md) for the atlas format, animation rows and acceptance checklist when adding a new pet. Source and resources:
 
 ```text
 src/PhoneInput/
 ├─ web/                 Desktop WebView2 interface (including settings menu, theme/shadows scripts)
 ├─ mobile/              Phone input page (embedded into the exe at build time)
-├─ sprites/             Animated lounging-cat sprites (cream-white and golden-shaded sets)
+├─ sprites/             Lounging-cat sprites (cream-white and golden-shaded) plus lucky-atlas.png
 ├─ MainForm.cs          Desktop shell, service, themes and tray
-├─ FloatingBallForm.cs  Glass orb / cat head / lounging cat and edge animation
+├─ FloatingBallForm.cs  Glass orb / cat head / lounging cat / Lucky and edge animations
 ├─ FloatingBubbleForm.cs Hover status bubble above the icon
 ├─ WindowRim.cs         Antialiased outer frame and continuous corners
 ├─ LocalHttpServer.cs   LAN HTTP service and token checks

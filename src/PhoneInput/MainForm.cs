@@ -78,6 +78,7 @@ namespace PhoneInput
                 if (File.Exists(AppearancePreference))
                 {
                     string val = File.ReadAllText(AppearancePreference).Trim();
+                    if (string.Equals(val, "lucky", StringComparison.OrdinalIgnoreCase)) return FloatingBallMode.Lucky;
                     if (string.Equals(val, "goldcat", StringComparison.OrdinalIgnoreCase)) return FloatingBallMode.GoldCat;
                     if (string.Equals(val, "petcat", StringComparison.OrdinalIgnoreCase)) return FloatingBallMode.PetCat;
                     if (string.Equals(val, "cat", StringComparison.OrdinalIgnoreCase)) return FloatingBallMode.CatHead;
@@ -894,6 +895,7 @@ namespace PhoneInput
             menu.Items.Add(copyItem);
             menu.Items.Add(refreshItem);
             menu.Items.Add(BuildAppearanceMenu());
+            menu.Items.Add(BuildSizeMenu());
             menu.Items.Add(BuildSettingsMenu());
             menu.Items.Add(ballItem);
             menu.Items.Add(new ToolStripSeparator());
@@ -953,23 +955,85 @@ namespace PhoneInput
             ToolStripMenuItem cat = new ToolStripMenuItem("小猫头像");
             ToolStripMenuItem petCat = new ToolStripMenuItem("趴趴猫 · 奶白（动态全身）");
             ToolStripMenuItem goldCat = new ToolStripMenuItem("趴趴猫 · 金渐层（动态全身）");
+            ToolStripMenuItem lucky = new ToolStripMenuItem("Lucky · 灰蓝胸背带（动态全身）");
             glass.Click += delegate { SetAppearance(FloatingBallMode.Glass); };
             cat.Click += delegate { SetAppearance(FloatingBallMode.CatHead); };
             petCat.Click += delegate { SetAppearance(FloatingBallMode.PetCat); };
             goldCat.Click += delegate { SetAppearance(FloatingBallMode.GoldCat); };
+            lucky.Click += delegate { SetAppearance(FloatingBallMode.Lucky); };
             choices.Items.Add(glass);
             choices.Items.Add(cat);
             choices.Items.Add(petCat);
             choices.Items.Add(goldCat);
+            choices.Items.Add(lucky);
             choices.Opening += delegate
             {
                 glass.Checked = _appearance == FloatingBallMode.Glass;
                 cat.Checked = _appearance == FloatingBallMode.CatHead;
                 petCat.Checked = _appearance == FloatingBallMode.PetCat;
                 goldCat.Checked = _appearance == FloatingBallMode.GoldCat;
+                lucky.Checked = _appearance == FloatingBallMode.Lucky;
             };
             appearance.DropDown = choices;
             return appearance;
+        }
+
+        private float CurrentBallScale()
+        {
+            return _ball != null && !_ball.IsDisposed ? _ball.UserScale : BallScalePreference.Load();
+        }
+
+        private void SetBallScale(float scale)
+        {
+            scale = BallScalePreference.Clamp(scale);
+            if (_ball != null && !_ball.IsDisposed)
+            {
+                _ball.SetUserScale(scale);
+            }
+            else
+            {
+                BallScalePreference.Save(scale);
+            }
+        }
+
+        private ToolStripMenuItem BuildSizeMenu()
+        {
+            ToolStripMenuItem sizeMenu = new ToolStripMenuItem("悬浮球大小");
+            ContextMenuStrip choices = CreateStyledMenu();
+            choices.ShowCheckMargin = true;
+
+            ToolStripMenuItem growItem = new ToolStripMenuItem("放大 10%");
+            growItem.Click += delegate { SetBallScale(CurrentBallScale() * 1.10f); };
+            ToolStripMenuItem shrinkItem = new ToolStripMenuItem("缩小 10%");
+            shrinkItem.Click += delegate { SetBallScale(CurrentBallScale() * 0.90f); };
+            choices.Items.Add(growItem);
+            choices.Items.Add(shrinkItem);
+            choices.Items.Add(new ToolStripSeparator());
+
+            float[] presets = new float[] { 0.85f, 1.00f, 1.20f, 1.50f, 2.00f };
+            string[] labels = new string[] { "小（85%）", "标准（100%）", "默认（120%）", "大（150%）", "特大（200%）" };
+            ToolStripMenuItem[] presetItems = new ToolStripMenuItem[presets.Length];
+            for (int i = 0; i < presets.Length; i++)
+            {
+                float value = presets[i];
+                ToolStripMenuItem item = new ToolStripMenuItem(labels[i]);
+                item.Click += delegate { SetBallScale(value); };
+                presetItems[i] = item;
+                choices.Items.Add(item);
+            }
+
+            choices.Opening += delegate
+            {
+                float current = CurrentBallScale();
+                growItem.Enabled = current < BallScalePreference.Max - 0.001f;
+                shrinkItem.Enabled = current > BallScalePreference.Min + 0.001f;
+                for (int i = 0; i < presetItems.Length; i++)
+                {
+                    presetItems[i].Checked = Math.Abs(current - presets[i]) < 0.015f;
+                }
+            };
+            sizeMenu.DropDown = choices;
+            return sizeMenu;
         }
 
         private ToolStripMenuItem BuildSettingsMenu()
@@ -1057,9 +1121,10 @@ namespace PhoneInput
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(AppearancePreference));
-                string val = mode == FloatingBallMode.GoldCat ? "goldcat"
+                string val = mode == FloatingBallMode.Lucky ? "lucky"
+                    : (mode == FloatingBallMode.GoldCat ? "goldcat"
                     : (mode == FloatingBallMode.PetCat ? "petcat"
-                    : (mode == FloatingBallMode.CatHead ? "cat" : "glass"));
+                    : (mode == FloatingBallMode.CatHead ? "cat" : "glass")));
                 File.WriteAllText(AppearancePreference, val);
                 if (mode == FloatingBallMode.CatHead)
                 {
@@ -1126,6 +1191,7 @@ namespace PhoneInput
             menu.Items.Add(copyItem);
             menu.Items.Add(refreshItem);
             menu.Items.Add(BuildAppearanceMenu());
+            menu.Items.Add(BuildSizeMenu());
             menu.Items.Add(BuildSettingsMenu());
             menu.Items.Add(ballItem);
             menu.Items.Add(new ToolStripSeparator());
