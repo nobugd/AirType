@@ -39,22 +39,18 @@ namespace PhoneInput
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(Theme.MenuGlassBottom);
             GraphicsState state = g.Save();
             try
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                // Short corner arcs keep the native window-edge antialiasing on
-                // the same neutral hue as the fill instead of a long colored fade.
-                RectangleF bounds = new RectangleF(0.5f, 0.5f,
-                    Math.Max(1f, e.ToolStrip.Width - 1f), Math.Max(1f, e.ToolStrip.Height - 1f));
-                using (GraphicsPath path = Ui.RoundRect(bounds, 11f))
+                // Fill the full popup and let DWM (or the Win10 Region fallback)
+                // provide the rounded outline, avoiding dark wedges in the corners.
                 using (LinearGradientBrush glass = new LinearGradientBrush(
                     new RectangleF(0f, 0f, e.ToolStrip.Width, e.ToolStrip.Height),
                     Theme.MenuGlassTop, Theme.MenuGlassBottom, LinearGradientMode.Vertical))
                 {
-                    g.FillPath(glass, path);
+                    g.FillRectangle(glass, e.ToolStrip.ClientRectangle);
                 }
                 using (Pen sheen = new Pen(Color.FromArgb(22, 255, 255, 255), 1f))
                 {

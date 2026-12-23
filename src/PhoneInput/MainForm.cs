@@ -880,8 +880,8 @@ namespace PhoneInput
             ToolStripMenuItem settings = new ToolStripMenuItem("设置");
             ContextMenuStrip choices = CreateStyledMenu();
             choices.ShowCheckMargin = true;
-            ToolStripMenuItem trayItem = new ToolStripMenuItem("关闭按钮：最小化到托盘");
-            ToolStripMenuItem exitItem = new ToolStripMenuItem("关闭按钮：退出程序");
+            ToolStripMenuItem trayItem = new ToolStripMenuItem("关闭时最小化到托盘");
+            ToolStripMenuItem exitItem = new ToolStripMenuItem("关闭时退出程序");
             trayItem.Click += delegate { SetCloseBehavior(true); };
             exitItem.Click += delegate { SetCloseBehavior(false); };
             choices.Items.Add(trayItem);

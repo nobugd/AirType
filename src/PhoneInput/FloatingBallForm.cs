@@ -12,9 +12,9 @@ namespace PhoneInput
         private const float LogicalBall = 44f;
         private const float LogicalMargin = 9f;
         private const float Peek = 12f;
-        private const int TuckDelay = 320;
-        private const int TuckDuration = 210;
-        private const int RevealDuration = 150;
+        private const int TuckDelay = 300;
+        private const int TuckDuration = 190;
+        private const int RevealDuration = 140;
         private const int WsExLayered = 0x00080000;
         private const int WsExToolWindow = 0x00000080;
         private const int WsExNoActivate = 0x08000000;
