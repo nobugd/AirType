@@ -56,6 +56,11 @@ namespace PhoneInput
                 {
                     g.FillPath(glass, path);
                 }
+                using (Pen sheen = new Pen(Color.FromArgb(22, 255, 255, 255), 1f))
+                {
+                    sheen.StartCap = sheen.EndCap = LineCap.Round;
+                    g.DrawLine(sheen, 15f, 2f, Math.Max(21f, e.ToolStrip.Width - 15f), 2f);
+                }
             }
             finally
             {
@@ -108,19 +113,13 @@ namespace PhoneInput
             {
                 e.TextColor = Theme.MenuText;
             }
-            // ClearType tints glyph edges on dark surfaces; grayscale stays neutral.
-            e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-
-            // ToolStrip's default text rectangle sits against the top edge once
-            // image and check margins are removed, so center it on the item.
+            // Keep GDI text crisp and on the item's full height. The default
+            // text rectangle is hugged to the top once margins are removed.
             Rectangle text = e.TextRectangle;
-            Size measured = TextRenderer.MeasureText(e.Graphics, e.Text, e.TextFont, new Size(text.Width, int.MaxValue),
-                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-            int top = Math.Max(0, (e.Item.Height - measured.Height) / 2);
             TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
             TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont,
-                new Rectangle(text.Left, top, text.Width, measured.Height), e.TextColor, flags);
+                new Rectangle(text.Left, 0, text.Width, e.Item.Height), e.TextColor, flags);
         }
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
@@ -201,7 +200,7 @@ namespace PhoneInput
                 }
                 else if (e.Item is ToolStripMenuItem)
                 {
-                    e.Item.Padding = new Padding(6, 5, 6, 5);
+                    e.Item.Padding = new Padding(7, 6, 7, 6);
                 }
             };
         }
