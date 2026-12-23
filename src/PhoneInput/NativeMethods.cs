@@ -8,7 +8,9 @@ namespace PhoneInput
     {
         public const int WM_DPICHANGED = 0x02E0;
         private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWA_BORDER_COLOR = 34;
         private const int DWMWCP_ROUND = 2;
+        private const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -18,6 +20,14 @@ namespace PhoneInput
             // Windows 10 ignores this preference. Avoid aliased HRGN clipping there too.
             int preference = DWMWCP_ROUND;
             DwmSetWindowAttribute(handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+        }
+
+        public static void RemoveWindowBorder(IntPtr handle)
+        {
+            // Opt out of the system accent/neutral border so rounded popup edges
+            // show only the app's own antialiased glass fill.
+            int color = DWMWA_COLOR_NONE;
+            DwmSetWindowAttribute(handle, DWMWA_BORDER_COLOR, ref color, sizeof(int));
         }
 
         public static System.Drawing.Point SuggestedLocation(IntPtr rect)
