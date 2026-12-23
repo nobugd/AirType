@@ -415,7 +415,9 @@
 
   textarea.addEventListener('keydown', function (event) {
     // Enter during IME composition only confirms the candidate; never send it.
-    if (event.isComposing || event.keyCode === 229 || event.key !== 'Enter') {
+    // Some virtual keyboards report Enter as "Unidentified" with keyCode 13.
+    var isEnter = event.key === 'Enter' || event.keyCode === 13;
+    if (event.isComposing || event.keyCode === 229 || !isEnter) {
       return;
     }
     if (event.ctrlKey || event.metaKey) {
