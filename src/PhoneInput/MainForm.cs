@@ -337,6 +337,9 @@ namespace PhoneInput
                 case "theme":
                     SetTheme(string.Equals(ExtractJsonString(json, "theme"), "apple", StringComparison.OrdinalIgnoreCase));
                     break;
+                case "menu-close":
+                    CloseMainMenu();
+                    break;
                 case "menu":
                     double fallbackX = ClientSize.Width / Math.Max(1f, _scale) - 56.0;
                     double fallbackY = 46.0;
@@ -1147,11 +1150,31 @@ namespace PhoneInput
             return menu;
         }
 
+        private ContextMenuStrip _mainMenu;
+
+        private void CloseMainMenu()
+        {
+            if (_mainMenu != null && !_mainMenu.IsDisposed)
+            {
+                GlassContextMenuStrip.CloseMenuTree(_mainMenu);
+            }
+            _mainMenu = null;
+        }
+
         private void ShowMainMenu(double anchorXDip, double anchorYDip)
         {
+            CloseMainMenu();
             ContextMenuStrip menu = BuildMainMenu();
             SyncMenuTheme(menu);
-            menu.Closed += delegate { NotifyMenuClosed(); };
+            _mainMenu = menu;
+            menu.Closed += delegate
+            {
+                if (ReferenceEquals(_mainMenu, menu))
+                {
+                    _mainMenu = null;
+                }
+                NotifyMenuClosed();
+            };
 
             int px = (int)Math.Round(anchorXDip * _scale);
             int py = (int)Math.Round(anchorYDip * _scale);
@@ -1172,12 +1195,6 @@ namespace PhoneInput
             }
             catch (Exception) { }
             menu.Show(this, PointToClient(new Point(left, top)));
-            try
-            {
-                menu.Focus();
-                menu.Capture = true;
-            }
-            catch (Exception) { }
         }
 
         private void NotifyMenuClosed()

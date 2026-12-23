@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -308,6 +309,188 @@ namespace PhoneInput
     internal sealed class GlassContextMenuStrip : ContextMenuStrip
     {
         private const float CornerRadius = 11f;
+        private static readonly Timer DismissTimer = new Timer { Interval = 90 };
+        private static readonly List<GlassContextMenuStrip> LiveMenus = new List<GlassContextMenuStrip>();
+        private static readonly Dictionary<ContextMenuStrip, int> OutsideTicks = new Dictionary<ContextMenuStrip, int>();
+        private static readonly HashSet<ContextMenuStrip> EnteredRoots = new HashSet<ContextMenuStrip>();
+
+        static GlassContextMenuStrip()
+        {
+            DismissTimer.Tick += delegate { CheckAutoDismiss(); };
+        }
+
+        private static ContextMenuStrip RootOf(ToolStripDropDown menu)
+        {
+            ToolStripItem ownerItem = menu.OwnerItem;
+            if (ownerItem != null)
+            {
+                ToolStripDropDown parent = ownerItem.Owner as ToolStripDropDown;
+                if (parent != null)
+                {
+                    ContextMenuStrip parentRoot = RootOf(parent);
+                    if (parentRoot != null)
+                    {
+                        return parentRoot;
+                    }
+                }
+            }
+            return menu as ContextMenuStrip;
+        }
+
+        private void RegisterDismiss()
+        {
+            if (!LiveMenus.Contains(this))
+            {
+                LiveMenus.Add(this);
+            }
+            ContextMenuStrip root = RootOf(this);
+            if (root != null)
+            {
+                if (OwnerItem == null)
+                {
+                    EnteredRoots.Remove(root);
+                    OutsideTicks[root] = 0;
+                }
+                if (!DismissTimer.Enabled)
+                {
+                    DismissTimer.Start();
+                }
+            }
+        }
+
+        private void UnregisterDismiss()
+        {
+            LiveMenus.Remove(this);
+            if (LiveMenus.Count == 0)
+            {
+                DismissTimer.Stop();
+                OutsideTicks.Clear();
+                EnteredRoots.Clear();
+            }
+        }
+
+        private void MarkPointerInside()
+        {
+            ContextMenuStrip root = RootOf(this);
+            if (root != null)
+            {
+                EnteredRoots.Add(root);
+                OutsideTicks[root] = 0;
+            }
+        }
+
+        private static void CheckAutoDismiss()
+        {
+            for (int i = LiveMenus.Count - 1; i >= 0; i--)
+            {
+                if (LiveMenus[i].IsDisposed || !LiveMenus[i].Visible)
+                {
+                    LiveMenus.RemoveAt(i);
+                }
+            }
+            if (LiveMenus.Count == 0)
+            {
+                DismissTimer.Stop();
+                OutsideTicks.Clear();
+                EnteredRoots.Clear();
+                return;
+            }
+
+            Point cursor = Cursor.Position;
+            Dictionary<ContextMenuStrip, bool> roots = new Dictionary<ContextMenuStrip, bool>();
+            for (int i = 0; i < LiveMenus.Count; i++)
+            {
+                ContextMenuStrip root = RootOf(LiveMenus[i]);
+                if (root != null && !root.IsDisposed)
+                {
+                    roots[root] = true;
+                }
+            }
+
+            List<ContextMenuStrip> toClose = null;
+            foreach (ContextMenuStrip root in roots.Keys)
+            {
+                if (!EnteredRoots.Contains(root))
+                {
+                    continue;
+                }
+                bool inside = false;
+                for (int i = 0; i < LiveMenus.Count; i++)
+                {
+                    GlassContextMenuStrip menu = LiveMenus[i];
+                    if (!menu.Visible || RootOf(menu) != root)
+                    {
+                        continue;
+                    }
+                    Rectangle bounds = menu.Bounds;
+                    bounds.Inflate(3, 3);
+                    if (bounds.Contains(cursor))
+                    {
+                        inside = true;
+                        break;
+                    }
+                }
+                if (inside)
+                {
+                    OutsideTicks[root] = 0;
+                    continue;
+                }
+
+                int ticks;
+                OutsideTicks.TryGetValue(root, out ticks);
+                ticks++;
+                if (ticks >= 3)
+                {
+                    if (toClose == null)
+                    {
+                        toClose = new List<ContextMenuStrip>();
+                    }
+                    toClose.Add(root);
+                    OutsideTicks[root] = 0;
+                    EnteredRoots.Remove(root);
+                }
+                else
+                {
+                    OutsideTicks[root] = ticks;
+                }
+            }
+
+            if (toClose != null)
+            {
+                for (int i = 0; i < toClose.Count; i++)
+                {
+                    CloseMenuTree(toClose[i]);
+                }
+            }
+        }
+
+        internal static void CloseMenuTree(ContextMenuStrip menu)
+        {
+            if (menu == null || menu.IsDisposed)
+            {
+                return;
+            }
+            for (int i = 0; i < menu.Items.Count; i++)
+            {
+                ToolStripDropDownItem dropDownItem = menu.Items[i] as ToolStripDropDownItem;
+                if (dropDownItem != null && dropDownItem.HasDropDownItems && dropDownItem.DropDown != null && dropDownItem.DropDown.Visible)
+                {
+                    ContextMenuStrip child = dropDownItem.DropDown as ContextMenuStrip;
+                    if (child != null)
+                    {
+                        CloseMenuTree(child);
+                    }
+                    else
+                    {
+                        try { dropDownItem.DropDown.Close(); } catch (Exception) { }
+                    }
+                }
+            }
+            if (menu.Visible)
+            {
+                try { menu.Close(ToolStripDropDownCloseReason.AppClicked); } catch (Exception) { }
+            }
+        }
 
         public GlassContextMenuStrip()
         {
@@ -321,7 +504,9 @@ namespace PhoneInput
             DropShadowEnabled = true;
             HandleCreated += delegate { NativeMethods.RoundWindow(Handle); };
             Opening += delegate { SyncPalette(); };
-            Opened += delegate { ApplyWindowShape(); };
+            Opened += delegate { ApplyWindowShape(); RegisterDismiss(); };
+            Closed += delegate { UnregisterDismiss(); };
+            MouseEnter += delegate { MarkPointerInside(); };
             SizeChanged += delegate { ApplyWindowShape(); };
             ItemAdded += delegate(object sender, ToolStripItemEventArgs e)
             {

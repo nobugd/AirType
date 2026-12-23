@@ -259,11 +259,23 @@
   }
   if (settingsBtn) {
     settingsBtn.onclick = () => {
+      if (settingsBtn.getAttribute('aria-expanded') === 'true') {
+        settingsBtn.setAttribute('aria-expanded', 'false');
+        send('menu-close');
+        return;
+      }
       closePopover(false);
       settingsBtn.setAttribute('aria-expanded', 'true');
       const rect = settingsBtn.getBoundingClientRect();
       send('menu', { x: Math.round(rect.right), y: Math.round(rect.bottom + 6) });
     };
+    document.addEventListener('pointerdown', (event) => {
+      if (settingsBtn.getAttribute('aria-expanded') !== 'true' || settingsBtn.contains(event.target)) {
+        return;
+      }
+      settingsBtn.setAttribute('aria-expanded', 'false');
+      send('menu-close');
+    }, true);
   }
   document.addEventListener('pointerdown', event => {
     document.body.classList.remove('keyboard');
