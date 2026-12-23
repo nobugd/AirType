@@ -9,6 +9,36 @@ using System.Threading;
 
 namespace PhoneInput
 {
+    internal sealed class SyncRequest
+    {
+        public string Session;
+        public string Text;
+        public bool Stop;
+    }
+
+    internal sealed class SyncResult
+    {
+        public bool Succeeded;
+        public bool Ended;
+        public int Status;
+        public string Error;
+
+        public static SyncResult Success()
+        {
+            return new SyncResult { Succeeded = true, Status = 200 };
+        }
+
+        public static SyncResult EndedWith(string error)
+        {
+            return new SyncResult { Succeeded = true, Ended = true, Status = 200, Error = error };
+        }
+
+        public static SyncResult Failure(int status, string error)
+        {
+            return new SyncResult { Succeeded = false, Status = status, Error = error };
+        }
+    }
+
     internal sealed class LocalHttpServer : IDisposable
     {
         public const int DefaultPort = 45873;
@@ -23,14 +53,17 @@ namespace PhoneInput
         private readonly Thread _acceptThread;
         private readonly Func<string> _tokenProvider;
         private readonly Func<string, SendResult> _sendHandler;
+        private readonly Func<SyncRequest, SyncResult> _syncHandler;
         private readonly int _port;
         private volatile bool _disposed;
         private int _activeClients;
 
-        public LocalHttpServer(int preferredPort, Func<string> tokenProvider, Func<string, SendResult> sendHandler)
+        public LocalHttpServer(int preferredPort, Func<string> tokenProvider, Func<string, SendResult> sendHandler,
+            Func<SyncRequest, SyncResult> syncHandler)
         {
             _tokenProvider = tokenProvider;
             _sendHandler = sendHandler;
+            _syncHandler = syncHandler;
 
             TcpListener listener = null;
             int chosenPort = 0;
@@ -381,6 +414,82 @@ namespace PhoneInput
                     int status = result.Status >= 400 && result.Status <= 599 ? result.Status : 500;
                     SendApiError(stream, status, result.Error ?? "发送失败，请再试一次。");
                 }
+                return;
+            }
+
+            if (path == "/api/sync")
+            {
+                if (!isPost) { SendApiError(stream, 405, "请求方法不支持。"); return; }
+                if (!IsAuthorized(headers)) { SendApiError(stream, 401, "二维码已失效，请重新扫描电脑上的二维码。"); return; }
+                if (!OriginAllowed(headers)) { SendApiError(stream, 403, "不允许的请求来源。"); return; }
+                if (string.IsNullOrEmpty(contentType) || !contentType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase))
+                {
+                    SendApiError(stream, 415, "请求格式不正确。");
+                    return;
+                }
+
+                string session;
+                headers.TryGetValue("x-sync-session", out session);
+                string stopHeader;
+                bool stop = headers.TryGetValue("x-sync-stop", out stopHeader) &&
+                    string.Equals(stopHeader, "1", StringComparison.Ordinal);
+                if (!stop && string.IsNullOrEmpty(session))
+                {
+                    SendApiError(stream, 400, "同步会话无效，请重新切换实时同步。");
+                    return;
+                }
+
+                string text = string.Empty;
+                if (body.Length > 0)
+                {
+                    try
+                    {
+                        text = new UTF8Encoding(false, true).GetString(body);
+                    }
+                    catch (DecoderFallbackException)
+                    {
+                        SendApiError(stream, 400, "内容编码不正确。");
+                        return;
+                    }
+                    if (text.Length > 0 && text[0] == '\uFEFF')
+                    {
+                        text = text.Substring(1);
+                    }
+                }
+
+                SyncResult result;
+                try
+                {
+                    result = _syncHandler == null ? null : _syncHandler(new SyncRequest
+                    {
+                        Session = session ?? string.Empty,
+                        Text = text,
+                        Stop = stop
+                    });
+                }
+                catch
+                {
+                    result = null;
+                }
+                if (result == null)
+                {
+                    SendApiError(stream, 500, "电脑端出了点问题，请再试一次。");
+                    return;
+                }
+                if (!result.Succeeded)
+                {
+                    int status = result.Status >= 400 && result.Status <= 599 ? result.Status : 500;
+                    SendApiError(stream, status, result.Error ?? "同步失败，请再试一次。");
+                    return;
+                }
+
+                string json = "{\"ok\":true,\"ended\":" + (result.Ended ? "true" : "false");
+                if (!string.IsNullOrEmpty(result.Error))
+                {
+                    json += ",\"error\":\"" + JsonEscape(result.Error) + "\"";
+                }
+                json += "}";
+                SendJson(stream, 200, json);
                 return;
             }
 

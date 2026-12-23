@@ -11,6 +11,8 @@
   var textarea = document.getElementById('text');
   var count = document.getElementById('count');
   var clearBtn = document.getElementById('clear');
+  var modeToggle = document.getElementById('modeToggle');
+  var modeLabel = document.getElementById('mode-label');
   var form = document.getElementById('composer');
   var sendBtn = document.getElementById('send');
   var sendLabel = document.getElementById('send-label');
@@ -21,6 +23,16 @@
 
   var busy = false;
   var online = false;
+  var liveMode = false;
+  var syncSession = '';
+  var syncEpoch = 0;
+  var syncStarted = false;
+  var syncLastSent = '';
+  var syncInFlight = false;
+  var syncDirty = false;
+  var syncTimer = 0;
+  var syncHeartbeat = 0;
+  var syncComposing = false;
 
   function setConn(state) {
     conn.setAttribute('data-state', state);
@@ -59,12 +71,27 @@
     shell.classList.toggle('compact', height < 500);
   }
 
+  function updateModeUi() {
+    if (modeLabel) modeLabel.textContent = liveMode ? '实时同步' : '点击发送';
+    if (modeToggle) {
+      modeToggle.classList.toggle('is-live', liveMode);
+      modeToggle.setAttribute('aria-pressed', liveMode ? 'true' : 'false');
+      modeToggle.setAttribute('aria-label', liveMode
+        ? '发送模式：实时同步，点击切换为点击发送'
+        : '发送模式：点击发送，点击切换为实时同步');
+      modeToggle.disabled = busy;
+    }
+    form.classList.toggle('is-live', liveMode);
+    sendBtn.classList.toggle('is-live', liveMode);
+    sendLabel.textContent = busy ? '正在发送…' : (liveMode ? '停止实时同步' : '发送到电脑');
+  }
+
   function setBusy(value) {
     busy = value;
     sendBtn.disabled = value;
     clearBtn.disabled = value;
     sendBtn.setAttribute('aria-busy', value ? 'true' : 'false');
-    sendLabel.textContent = value ? '正在发送…' : '发送到电脑';
+    updateModeUi();
   }
 
   function readJson(response) {
@@ -109,13 +136,194 @@
   function keepEditing(event) {
     if (document.activeElement === textarea && event.button === 0) event.preventDefault();
   }
-  [sendBtn, clearBtn].forEach(function (button) {
+  [sendBtn, clearBtn, modeToggle].forEach(function (button) {
+    if (!button) return;
     button.addEventListener('pointerdown', keepEditing);
     button.addEventListener('mousedown', keepEditing);
   });
 
+  function createSyncSession() {
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  function clearSyncTimers() {
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = 0;
+    }
+    if (syncHeartbeat) {
+      clearInterval(syncHeartbeat);
+      syncHeartbeat = 0;
+    }
+  }
+
+  function sendSyncStop(session) {
+    if (!session || !token) return;
+    fetch('/api/sync', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=UTF-8',
+        'X-Token': token,
+        'X-Sync-Session': session,
+        'X-Sync-Stop': '1'
+      },
+      body: '',
+      cache: 'no-store'
+    }).catch(function () {});
+  }
+
+  function stopLiveMode(message, kind, clearInput) {
+    if (!liveMode) return;
+    var session = syncSession;
+    liveMode = false;
+    syncEpoch++;
+    clearSyncTimers();
+    syncInFlight = false;
+    syncStarted = false;
+    syncLastSent = '';
+    syncDirty = false;
+    syncSession = '';
+    if (clearInput) {
+      textarea.value = '';
+      updateCount();
+    }
+    updateModeUi();
+    if (session) sendSyncStop(session);
+    if (message) {
+      setNotice(message, kind || '');
+    } else if (!kind) {
+      setNotice('', '');
+    }
+  }
+
+  function startSyncHeartbeat() {
+    if (syncHeartbeat) return;
+    syncHeartbeat = setInterval(function () {
+      if (liveMode && syncStarted && !syncInFlight && !document.hidden) {
+        flushSync(true);
+      }
+    }, 1000);
+  }
+
+  function queueSync(immediate) {
+    if (!liveMode) return;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () {
+      syncTimer = 0;
+      flushSync(false);
+    }, immediate ? 0 : 140);
+  }
+
+  function flushSync(force) {
+    if (!liveMode || syncInFlight) return;
+    var value = textarea.value;
+    if (!syncStarted && value.length === 0) return;
+    if (!force && syncStarted && value === syncLastSent) return;
+
+    var epoch = syncEpoch;
+    var session = syncSession;
+    var sentValue = value;
+    syncInFlight = true;
+    syncDirty = false;
+
+    fetch('/api/sync', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=UTF-8',
+        'X-Token': token,
+        'X-Sync-Session': session
+      },
+      body: sentValue,
+      cache: 'no-store'
+    }).then(async function (response) {
+      var data = await readJson(response);
+      if (epoch !== syncEpoch || !liveMode) return;
+
+      if (response.status === 401) {
+        stopLiveMode('', '');
+        showExpired();
+        return;
+      }
+      if (response.ok && data && data.ok) {
+        setConn('online');
+        if (data.ended) {
+          stopLiveMode((data.error || '电脑输入框已失焦，实时同步已结束。') + '手机输入框已清空。', 'error', true);
+          return;
+        }
+        if (!syncStarted) {
+          syncStarted = true;
+          startSyncHeartbeat();
+        }
+        syncLastSent = sentValue;
+        if (!notice.classList.contains('is-error') &&
+            (notice.textContent === '' || notice.textContent.indexOf('实时同步') === 0 ||
+             notice.textContent.indexOf('正在连接') === 0)) {
+          setNotice('实时同步中，电脑输入框失焦后会自动停止。', 'success');
+        }
+        if (textarea.value !== sentValue) {
+          syncDirty = true;
+        }
+      } else {
+        setConn('online');
+        var error = (data && data.error) || '实时同步失败，请再试一次。';
+        if (syncStarted) {
+          stopLiveMode(error, 'error');
+        } else {
+          setNotice(error, 'error');
+        }
+      }
+    }).catch(function () {
+      if (epoch !== syncEpoch || !liveMode) return;
+      setConn('offline');
+      stopLiveMode('连不上电脑。请确认手机和电脑连在同一个 Wi-Fi。', 'error');
+    }).finally(function () {
+      if (epoch !== syncEpoch) return;
+      syncInFlight = false;
+      if (liveMode && syncDirty) {
+        queueSync(false);
+      }
+    });
+  }
+
+  function startLiveMode() {
+    if (liveMode || busy) return;
+    liveMode = true;
+    syncEpoch++;
+    syncSession = createSyncSession();
+    syncStarted = false;
+    syncLastSent = '';
+    syncInFlight = false;
+    syncDirty = false;
+    clearSyncTimers();
+    updateModeUi();
+    if (textarea.value.length > 0) {
+      setNotice('正在连接电脑输入框…', '');
+      syncDirty = true;
+      flushSync(true);
+    } else {
+      setNotice('实时同步已开启：在电脑上点一下输入框，再开始说话或打字。', '');
+    }
+  }
+
+  function toggleMode() {
+    if (busy) return;
+    if (liveMode) {
+      stopLiveMode('已停止实时同步，可继续编辑后发送。', '');
+    } else {
+      startLiveMode();
+    }
+  }
+
+  if (modeToggle) {
+    modeToggle.addEventListener('click', toggleMode);
+  }
+
   form.addEventListener('submit', async function (event) {
     event.preventDefault();
+    if (liveMode) {
+      stopLiveMode('已停止实时同步，可继续编辑后发送。', '');
+      return;
+    }
     if (busy) {
       return;
     }
@@ -169,8 +377,29 @@
 
   textarea.addEventListener('input', function () {
     updateCount();
-    if (notice.textContent) {
+    if (liveMode) {
+      if (notice.classList.contains('is-error')) {
+        setNotice('', '');
+      }
+      if (!syncComposing) {
+        syncDirty = true;
+        queueSync(false);
+      }
+    } else if (notice.textContent) {
       setNotice('', '');
+    }
+  });
+
+  textarea.addEventListener('compositionstart', function () {
+    syncComposing = true;
+  });
+
+  textarea.addEventListener('compositionend', function () {
+    syncComposing = false;
+    updateCount();
+    if (liveMode) {
+      syncDirty = true;
+      queueSync(false);
     }
   });
 
@@ -190,6 +419,10 @@
   clearBtn.addEventListener('click', function () {
     textarea.value = '';
     updateCount();
+    if (liveMode) {
+      syncDirty = true;
+      queueSync(false);
+    }
     setNotice('', '');
     textarea.focus();
   });
@@ -198,12 +431,18 @@
   if (window.visualViewport) window.visualViewport.addEventListener('resize', fitViewport);
 
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && token && !online && !busy && fatal.hidden) {
-      ping(false);
+    if (!document.hidden) {
+      if (token && !online && !busy && fatal.hidden) {
+        ping(false);
+      }
+      if (liveMode && syncStarted && !syncInFlight) {
+        flushSync(true);
+      }
     }
   });
 
   updateCount();
+  updateModeUi();
   fitViewport();
 
   if (!token) {

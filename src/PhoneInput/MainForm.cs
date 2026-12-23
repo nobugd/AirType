@@ -67,6 +67,8 @@ namespace PhoneInput
         private int _port;
         private int _sending;
         private int _sentTotal;
+        private readonly object _syncGate = new object();
+        private readonly LiveSyncSession _liveSync = new LiveSyncSession();
         private readonly List<RecentItem> _recent = new List<RecentItem>();
 
         private bool _cleaned;
@@ -581,7 +583,8 @@ namespace PhoneInput
 
             try
             {
-                _server = new LocalHttpServer(LocalHttpServer.DefaultPort, delegate { return _token; }, HandleIncomingText);
+                _server = new LocalHttpServer(LocalHttpServer.DefaultPort, delegate { return _token; },
+                    HandleIncomingText, HandleSyncRequest);
                 _port = _server.Port;
                 _serviceReady = true;
                 _serviceError = null;
@@ -673,6 +676,10 @@ namespace PhoneInput
 
             try
             {
+                lock (_syncGate)
+                {
+                    _liveSync.Reset();
+                }
                 InjectResult injected = TextInjector.Type(text);
                 if (!injected.Ok)
                 {
@@ -693,6 +700,37 @@ namespace PhoneInput
                     PushState();
                 });
                 return SendResult.Success();
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _sending, 0);
+            }
+        }
+
+        private SyncResult HandleSyncRequest(SyncRequest request)
+        {
+            if (request == null)
+            {
+                return SyncResult.Failure(400, "同步请求不正确。");
+            }
+            if (request.Stop)
+            {
+                lock (_syncGate)
+                {
+                    _liveSync.Reset();
+                }
+                return SyncResult.Success();
+            }
+            if (Interlocked.CompareExchange(ref _sending, 1, 0) != 0)
+            {
+                return SyncResult.Failure(409, "上一条内容还在输入中，请稍等一下再同步。");
+            }
+            try
+            {
+                lock (_syncGate)
+                {
+                    return _liveSync.Apply(request);
+                }
             }
             finally
             {

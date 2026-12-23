@@ -119,7 +119,22 @@ button {
 }
 button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 button:enabled:active { transform: scale(.96); }
-#clear { margin-left: -10px; padding: 0 10px; color: var(--blue); font-size: 15px; }
+#modeToggle {
+  flex: none;
+  min-height: 34px;
+  padding: 0 11px;
+  gap: 6px;
+  border-radius: 17px;
+  background: rgba(7, 94, 203, 0.09);
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 600;
+}
+#modeToggle svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#modeToggle.is-live { background: rgba(9, 105, 68, 0.12); color: var(--success); }
+#clear { margin-left: 2px; padding: 0 10px; color: var(--blue); font-size: 15px; }
+#composer.is-live .editor:focus-within::before { background: #0f8a5f; }
+#send.is-live { background-color: #0a7a53; }
 .notice { font-size: 14px; line-height: 20px; text-align: center; min-height: 42px; padding: 11px 0; }
 .notice.is-success { color: var(--success); }
 #send {
@@ -140,7 +155,10 @@ button:enabled:active { transform: scale(.96); }
 h2 { font-size: 22px; }
 @media (hover:hover) and (pointer:fine) {
   #send:enabled:hover { background-color: #064fae; }
+  #send.is-live:enabled:hover { background-color: #076443; }
   #clear:hover { text-decoration: underline; }
+  #modeToggle:hover { background: rgba(7, 94, 203, 0.14); }
+  #modeToggle.is-live:hover { background: rgba(9, 105, 68, 0.18); }
 }
 @media (max-width: 359px) {
   .shell { padding-inline: 14px; }

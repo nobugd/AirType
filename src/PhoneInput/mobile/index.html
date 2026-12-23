@@ -36,6 +36,10 @@
       <div class="editor glass" data-radius="26" data-inset="2">
         <textarea id="text" name="text" maxlength="10000" placeholder="语音输入、打字或粘贴…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="enter"></textarea>
         <div class="toolbar">
+          <button id="modeToggle" type="button" title="切换发送模式" aria-label="发送模式：点击发送，点击切换为实时同步" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13m-3-3 3 3-3 3M20 16H7m3-3-3 3 3 3"/></svg>
+            <span id="mode-label">点击发送</span>
+          </button>
           <button id="clear" type="button" hidden>清空</button>
           <span id="count">0 / 10000</span>
         </div>

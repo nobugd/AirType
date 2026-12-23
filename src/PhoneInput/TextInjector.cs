@@ -47,6 +47,13 @@ namespace PhoneInput
         }
     }
 
+    internal sealed class FocusTarget
+    {
+        public ForegroundKind Kind;
+        public IntPtr Foreground;
+        public IntPtr Focus;
+    }
+
     internal static class TextInjector
     {
         public const int MaxLength = 10000;
@@ -55,6 +62,15 @@ namespace PhoneInput
         public static string Validate(string text)
         {
             if (text == null || text.Trim().Length == 0)
+            {
+                return "还没有内容，先写点什么吧。";
+            }
+            return ValidateSync(text);
+        }
+
+        public static string ValidateSync(string text)
+        {
+            if (text == null)
             {
                 return "还没有内容，先写点什么吧。";
             }
@@ -71,6 +87,40 @@ namespace PhoneInput
                 }
             }
             return null;
+        }
+
+        public static FocusTarget CaptureFocus()
+        {
+            IntPtr foreground = NativeMethods.GetForegroundWindow();
+            FocusTarget target = new FocusTarget();
+            target.Foreground = foreground;
+            target.Kind = InspectForeground();
+            target.Focus = IntPtr.Zero;
+            if (foreground != IntPtr.Zero && target.Kind == ForegroundKind.OtherApp)
+            {
+                uint processId;
+                uint threadId = NativeMethods.GetWindowThreadProcessId(foreground, out processId);
+                if (threadId != 0)
+                {
+                    NativeMethods.GUITHREADINFO info = new NativeMethods.GUITHREADINFO();
+                    info.cbSize = Marshal.SizeOf(typeof(NativeMethods.GUITHREADINFO));
+                    if (NativeMethods.GetGUIThreadInfo(threadId, ref info))
+                    {
+                        target.Focus = info.hwndFocus;
+                    }
+                }
+            }
+            return target;
+        }
+
+        public static bool SameFocus(FocusTarget first, FocusTarget second)
+        {
+            if (first == null || second == null)
+            {
+                return false;
+            }
+            return first.Kind == ForegroundKind.OtherApp && second.Kind == ForegroundKind.OtherApp &&
+                first.Foreground == second.Foreground && first.Focus == second.Focus;
         }
 
         public static ForegroundKind InspectForeground()
@@ -116,6 +166,11 @@ namespace PhoneInput
                 return InjectResult.Failure("电脑当前没有选中输入框。请先在电脑上点一下要输入的地方，再发送。");
             }
 
+            return TypeRaw(text);
+        }
+
+        public static InjectResult TypeRaw(string text)
+        {
             string normalized = Normalize(text);
             List<NativeMethods.INPUT> events = new List<NativeMethods.INPUT>(140);
             int index = 0;
@@ -174,6 +229,40 @@ namespace PhoneInput
                 }
             }
 
+            return InjectResult.Success();
+        }
+
+        public static InjectResult DeleteBack(int count)
+        {
+            if (count <= 0)
+            {
+                return InjectResult.Success();
+            }
+            uint mapped = NativeMethods.MapVirtualKey(NativeMethods.VK_BACK, 0);
+            ushort scan = mapped == 0 ? (ushort)0x0E : (ushort)mapped;
+            List<NativeMethods.INPUT> events = new List<NativeMethods.INPUT>(128);
+            int done = 0;
+            while (done < count)
+            {
+                events.Clear();
+                int batch = Math.Min(64, count - done);
+                for (int i = 0; i < batch; i++)
+                {
+                    events.Add(CreateKey(NativeMethods.VK_BACK, scan, 0));
+                    events.Add(CreateKey(NativeMethods.VK_BACK, scan, NativeMethods.KEYEVENTF_KEYUP));
+                }
+                NativeMethods.INPUT[] array = events.ToArray();
+                uint sent = NativeMethods.SendInput((uint)array.Length, array, Marshal.SizeOf(typeof(NativeMethods.INPUT)));
+                if (sent != (uint)array.Length)
+                {
+                    return InjectResult.Failure("删除电脑上的文字失败，请再试一次。");
+                }
+                done += batch;
+                if (done < count)
+                {
+                    Thread.Sleep(2);
+                }
+            }
             return InjectResult.Success();
         }
 
@@ -244,6 +333,11 @@ namespace PhoneInput
         {
             int length = sb.Length;
             return length >= 3 && sb[length - 3] == ' ' && sb[length - 2] == '/' && sb[length - 1] == ' ';
+        }
+
+        internal static string NormalizeSync(string text)
+        {
+            return Normalize(text);
         }
 
         private static string Normalize(string text)

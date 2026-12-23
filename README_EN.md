@@ -32,6 +32,7 @@ Voice input at a desktop usually means a specific input method, a PC microphone,
 - **Step-by-step help:** the help button opens a three-step guide and LAN privacy notes; close it with the button or `Esc`.
 - **Main-window settings button:** a sliders icon button in the title bar opens the same quick menu under the button, with floating-ball appearance, close behavior, hide/show floating ball, copy pairing link, refresh QR and Exit. The button highlight resets automatically when the menu closes.
 - **Phone page:** the phone page shares the new branding and light glass styling, makes room for the on-screen keyboard, and keeps focus and keyboard open while sending without reloading.
+- **Two phone modes:** the toggle below the text box switches between "Click to send" and "Live sync". Live sync incrementally mirrors insertions, deletions, edits and clearing from the phone to the currently focused PC input. When the PC input loses focus, syncing stops, the phone switches back to Click to send and clears its text box so stale content cannot be auto-filled into the next field.
 - **Floating ball appearance:** the "Floating ball appearance" submenu (on the context menu or the main-window settings button) offers five modes: glass orb, cat head, cream-white lounging cat, golden-shaded lounging cat and Lucky (blue-grey harness, animated full body). See "Floating ball and pet guide" below for shapes, colors, animations and best-fit scenarios.
 - **Switching pets and floating ball:** change the appearance from the main-window settings button, the floating-ball context menu or the tray icon menu. The change applies immediately and is remembered on the next launch.
 - **Manual resizing:** "Floating ball size" in the context menu or main-window settings menu offers Grow/Shrink 10% plus Small (85%), Standard (100%), Default (120%), Large (150%) and Extra large (200%) presets. Hold `Ctrl` and scroll over the floating ball or pet for continuous 8% steps. Size is limited to **80%–200%** with a **120%** default, applies to every appearance, is saved automatically and stays inside the current screen work area.
@@ -121,6 +122,8 @@ Requires Windows 10 / 11 (x64) and the Microsoft Edge WebView2 Runtime (usually 
 Tips:
 
 - Long-press the phone text box to edit before sending, which is useful for rewording a whole question.
+- To see text appear on the PC while speaking: switch the mode button under the phone text box to "Live sync", click the target input on the PC, then start dictating or typing. Edits, deletions and clearing on the phone are mirrored incrementally. Tap "Stop live sync" or switch back to "Click to send" to end it.
+- Live sync watches the PC input focus: clicking another PC input, the desktop or another window stops syncing automatically, clears the phone text box and returns to "Click to send", so the previous paragraph never leaks into a new field.
 - Tap "Refresh" under the QR code to make the old link stop working immediately. Do not share a QR code or link that contains the pairing token.
 - With several network adapters, click the network address at the bottom left to switch, or copy the full pairing link.
 - The minimize button moves the window to the tray while the service and floating ball keep running; click the floating ball or cat to bring the window back.
@@ -186,6 +189,12 @@ Yes. The main-window settings button, the floating-ball context menu and the tra
 - Lucky · blue-grey harness (animated full body): a photo-inspired golden-brown round-faced cat with idle breathing, 16 look directions, waving, left/right running while dragged, drowsiness, sleeping and edge peeking.
 
 The selection applies immediately and is saved. See "Floating ball and pet guide" above for every action and interaction.
+
+### How do I use "Live sync" on the phone? Does it mirror deletions and edits?
+
+Yes. Switch the mode button under the phone text box to "Live sync", click the target input on the PC first, then dictate, type, delete, edit or clear on the phone. Changes are mirrored incrementally: deletions send backspaces, mid-text edits delete the changed tail and retype it, and clearing removes the corresponding PC text.
+
+A heartbeat checks every ~1 second that the PC input still has focus. As soon as focus moves to another input, the desktop or another window, live sync stops immediately, the phone switches back to "Click to send" and clears its text box so old content is not auto-filled into the next field. Text already typed on the PC stays in place. You can also end manually with "Stop live sync" or the mode button; manual stop keeps the phone text.
 
 ### Can the floating ball or pet be resized? What are the limits?
 
