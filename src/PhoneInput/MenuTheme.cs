@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 using System.Windows.Forms;
 
 namespace PhoneInput
@@ -26,39 +25,39 @@ namespace PhoneInput
 
         public static readonly MenuPalette Aurora = new MenuPalette
         {
-            BgTop = Color.FromArgb(38, 45, 58),
-            BgBottom = Color.FromArgb(23, 29, 40),
-            Border = Color.FromArgb(64, 78, 98),
-            TopSheen = Color.FromArgb(26, 255, 255, 255),
-            Text = Color.FromArgb(238, 243, 249),
-            TextMuted = Color.FromArgb(138, 152, 170),
-            HoverBg = Color.FromArgb(49, 61, 80),
-            HoverText = Color.FromArgb(245, 249, 255),
-            Separator = Color.FromArgb(49, 61, 76),
-            CheckColor = Color.FromArgb(230, 238, 248),
-            HoverCheckColor = Color.FromArgb(255, 255, 255),
-            DangerText = Color.FromArgb(218, 142, 140),
-            DangerHoverBg = Color.FromArgb(70, 53, 59),
-            DangerHoverText = Color.FromArgb(242, 170, 167),
+            BgTop = Color.FromArgb(252, 254, 255),
+            BgBottom = Color.FromArgb(242, 248, 255),
+            Border = Color.FromArgb(206, 222, 242),
+            TopSheen = Color.FromArgb(220, 255, 255, 255),
+            Text = Color.FromArgb(23, 37, 56),
+            TextMuted = Color.FromArgb(128, 146, 168),
+            HoverBg = Color.FromArgb(224, 238, 255),
+            HoverText = Color.FromArgb(7, 86, 194),
+            Separator = Color.FromArgb(224, 234, 246),
+            CheckColor = Color.FromArgb(7, 94, 203),
+            HoverCheckColor = Color.FromArgb(7, 86, 194),
+            DangerText = Color.FromArgb(196, 48, 46),
+            DangerHoverBg = Color.FromArgb(253, 232, 232),
+            DangerHoverText = Color.FromArgb(176, 32, 30),
             ItemRadius = 8f
         };
 
         public static readonly MenuPalette Apple = new MenuPalette
         {
-            BgTop = Color.FromArgb(43, 43, 46),
-            BgBottom = Color.FromArgb(28, 28, 30),
-            Border = Color.FromArgb(72, 72, 78),
-            TopSheen = Color.FromArgb(24, 255, 255, 255),
-            Text = Color.FromArgb(245, 245, 247),
-            TextMuted = Color.FromArgb(152, 152, 159),
-            HoverBg = Color.FromArgb(58, 58, 62),
-            HoverText = Color.FromArgb(255, 255, 255),
-            Separator = Color.FromArgb(54, 54, 58),
-            CheckColor = Color.FromArgb(240, 240, 242),
-            HoverCheckColor = Color.FromArgb(255, 255, 255),
-            DangerText = Color.FromArgb(222, 144, 142),
-            DangerHoverBg = Color.FromArgb(70, 49, 53),
-            DangerHoverText = Color.FromArgb(245, 170, 168),
+            BgTop = Color.FromArgb(255, 255, 255),
+            BgBottom = Color.FromArgb(250, 250, 252),
+            Border = Color.FromArgb(222, 222, 228),
+            TopSheen = Color.FromArgb(240, 255, 255, 255),
+            Text = Color.FromArgb(29, 29, 31),
+            TextMuted = Color.FromArgb(142, 142, 147),
+            HoverBg = Color.FromArgb(0, 113, 227),
+            HoverText = Color.White,
+            Separator = Color.FromArgb(232, 232, 236),
+            CheckColor = Color.FromArgb(29, 29, 31),
+            HoverCheckColor = Color.White,
+            DangerText = Color.FromArgb(215, 0, 21),
+            DangerHoverBg = Color.FromArgb(255, 59, 48),
+            DangerHoverText = Color.White,
             ItemRadius = 6f
         };
     }
@@ -184,11 +183,12 @@ namespace PhoneInput
         {
             MenuPalette p = ActivePalette;
             bool selected = e.Item.Selected && e.Item.Enabled;
+            bool danger = IsDanger(e.Item);
             if (!e.Item.Enabled)
             {
                 e.TextColor = p.TextMuted;
             }
-            else if (IsDanger(e.Item))
+            else if (danger)
             {
                 e.TextColor = selected ? p.DangerHoverText : p.DangerText;
             }
@@ -196,32 +196,14 @@ namespace PhoneInput
             {
                 e.TextColor = selected ? p.HoverText : p.Text;
             }
+            Color backColor = selected ? (danger ? p.DangerHoverBg : p.HoverBg) : p.BgTop;
             Rectangle text = e.TextRectangle;
-            Graphics g = e.Graphics;
-            GraphicsState state = g.Save();
-            try
-            {
-                // GDI ClearType produces visible RGB fringes on a dark glass surface.
-                // Grayscale GridFit keeps the menu typography clean and Apple-like.
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                using (SolidBrush brush = new SolidBrush(e.TextColor))
-                using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
-                {
-                    sf.FormatFlags |= StringFormatFlags.NoWrap;
-                    sf.Trimming = StringTrimming.EllipsisCharacter;
-                    sf.Alignment = StringAlignment.Near;
-                    sf.LineAlignment = StringAlignment.Center;
-                    RectangleF textRect = new RectangleF(text.Left, 0f,
-                        Math.Max(0f, text.Width + 2f), e.Item.Height);
-                    g.DrawString(e.Text, e.TextFont, brush, textRect, sf);
-                }
-            }
-            finally
-            {
-                g.Restore(state);
-            }
+            Rectangle drawRect = new Rectangle(text.Left, 0, Math.Max(0, text.Width + 2), e.Item.Height);
+            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis |
+                TextFormatFlags.PreserveGraphicsClipping;
+            // Native GDI ClearType on a light surface is pixel-crisp at every DPI (no GDI+ blur).
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, drawRect, e.TextColor, backColor, flags);
         }
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
@@ -255,7 +237,9 @@ namespace PhoneInput
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 float cx = arrow.Left + arrow.Width * 0.46f;
-                float cy = arrow.Top + arrow.Height / 2f;
+                // The arrow Graphics is item-local; center on the full row so the
+                // chevron sits exactly midway between the hover pill's top and bottom.
+                float cy = e.Item.Height / 2f;
                 float halfHeight = 4.2f;
                 float width = 3.6f;
                 using (Pen pen = new Pen(color, 1.35f))
@@ -291,20 +275,26 @@ namespace PhoneInput
             try
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                Rectangle checkArea = e.ImageRectangle;
-                float size = Math.Max(10f, Math.Min(12.5f, checkArea.Height > 0 ? checkArea.Height * 0.40f : 11.5f));
-                float x = checkArea.Width > 0 ? checkArea.Left + (checkArea.Width - size) / 2f : 9f;
-                float y = checkArea.Height > 0 ? checkArea.Top + (checkArea.Height - size) / 2f : e.Item.Height / 2f - size / 2f;
-                using (Pen pen = new Pen(selected ? p.HoverCheckColor : p.CheckColor, 1.8f))
+                float uiScale = e.ImageRectangle.Width > 0 ? Math.Max(1f, e.ImageRectangle.Width / 16f) : 1f;
+                float size = 11f * uiScale;
+                // At 100% the menu border is at local x=0 and item text starts at
+                // x=36; this puts the tick's center at x=18, exactly midway between
+                // the border line and the label. Scale with the check column at high DPI.
+                float x = 13.5f * uiScale;
+                // ImageRectangle is offset inside the row; center on the full item
+                // height so the tick matches the hover pill and text center line.
+                float cy = e.Item.Height / 2f;
+                float top = cy - size / 2f;
+                using (Pen pen = new Pen(selected ? p.HoverCheckColor : p.CheckColor, 1.8f * uiScale))
                 {
                     pen.StartCap = LineCap.Round;
                     pen.EndCap = LineCap.Round;
                     pen.LineJoin = LineJoin.Round;
                     g.DrawLines(pen, new PointF[]
                     {
-                        new PointF(x, y + size * 0.52f),
-                        new PointF(x + size * 0.34f, y + size * 0.84f),
-                        new PointF(x + size, y + size * 0.16f)
+                        new PointF(x, top + size * 0.52f),
+                        new PointF(x + size * 0.34f, top + size * 0.84f),
+                        new PointF(x + size, top + size * 0.16f)
                     });
                 }
             }

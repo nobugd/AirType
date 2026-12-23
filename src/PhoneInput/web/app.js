@@ -8,6 +8,7 @@
   const help = byId('help');
   const guide = byId('guide');
   const themeBtn = byId('themeBtn');
+  const settingsBtn = byId('settingsBtn');
   const qr = byId('qrImg');
   const copy = byId('btnCopy');
   const refresh = byId('refreshPill');
@@ -256,6 +257,14 @@
       });
     };
   }
+  if (settingsBtn) {
+    settingsBtn.onclick = () => {
+      closePopover(false);
+      settingsBtn.setAttribute('aria-expanded', 'true');
+      const rect = settingsBtn.getBoundingClientRect();
+      send('menu', { x: Math.round(rect.right), y: Math.round(rect.bottom + 6) });
+    };
+  }
   document.addEventListener('pointerdown', event => {
     document.body.classList.remove('keyboard');
     if (expanded && !expanded.contains(event.target) && !event.target.closest('.popover')) closePopover(false);
@@ -286,6 +295,9 @@
     bridge.addEventListener('message', ({ data }) => {
       if (data.type === 'state') applyState(data);
       if (data.type === 'toast') showToast(data);
+      if (data.type === 'menu-closed' && settingsBtn) {
+        settingsBtn.setAttribute('aria-expanded', 'false');
+      }
     });
     send('ready');
   }

@@ -30,16 +30,44 @@ Voice input at a desktop usually means a specific input method, a PC microphone,
 - **Brand and two themes:** a new origami-bird logo and the AirType wordmark. The title-bar theme button switches between Aurora glass and Apple minimal; the title bar, outer window frame, context menus and floating ball reskin together, and the choice is remembered.
 - **Recent sends:** the right side of the desktop window keeps the 5 most recent sends as compact summaries. Hover a row or focus it with the keyboard to open a full-content card that wraps, scrolls and copies the original text when clicked.
 - **Step-by-step help:** the help button opens a three-step guide and LAN privacy notes; close it with the button or `Esc`.
+- **Main-window settings button:** a sliders icon button in the title bar opens the same quick menu under the button, with floating-ball appearance, close behavior, hide/show floating ball, copy pairing link, refresh QR and Exit. The button highlight resets automatically when the menu closes.
 - **Phone page:** the phone page shares the new branding and light glass styling, makes room for the on-screen keyboard, and keeps focus and keyboard open while sending without reloading.
-- **Floating ball appearance:** choose from the context menu's "Floating ball appearance":
-  - **Glass orb:** the original glass floating ball.
-  - **Cat head:** just the cat head, with no outer glass circle.
-  - **Lounging cat (animated full body):** choose a cream-white or golden-shaded coat; the full-body cat blinks, looks around, reaches a paw, yawns and sleeps, and raises its paw when hovered. After docking at an edge it occasionally peeks out.
+- **Floating ball appearance:** the "Floating ball appearance" submenu (on the context menu or the main-window settings button) offers four modes: glass orb, cat head, cream-white lounging cat and golden-shaded lounging cat. See "Floating ball and pet guide" below for shapes, colors, animations and best-fit scenarios.
+- **Switching pets and floating ball:** change the appearance from the main-window settings button, the floating-ball context menu or the tray icon menu. The change applies immediately and is remembered on the next launch.
 - **Hover bubble:** hovering the floating ball or cat shows a status bubble saying "轻语 AirType · 单击打开，拖动移动，右键更多" (click to open, drag to move, right-click for more). The bubble sizes itself to its text, prefers to sit above the icon, and wraps long messages.
 - **Edge docking:** drag the floating ball to any screen edge and it eases out of the way while keeping a hover strip; approaching it smoothly reveals it again, and dragging it away keeps it on screen.
-- **Context menus:** dark rounded glass menus with a palette tuned to the Aurora or Apple theme; soft hover highlights, hairline separators, muted red exit items and checked appearance/settings submenus.
+- **Context menus:** rounded glass menus that switch between pale ice-blue glass for Aurora and crisp white minimal for Apple; hairline separators, hover highlights, a concentric rounded inner stroke, red exit items and checked appearance/settings submenus.
 - **Close behavior:** the close button minimizes to the tray by default. Change it to "Exit program" under "Settings" in the context menu; the choice is remembered.
 - **Window finish:** the main window is one continuous rounded glass surface with no nested inner frame; its outer edge is supersampled 4× and antialiased per pixel, with high-DPI multi-monitor scaling.
+
+## Floating ball and pet guide
+
+The floating ball is a set of switchable desktop companions, not one fixed icon. Open **Floating ball appearance** from the main-window settings button, by right-clicking the floating ball or cat, or from the tray icon menu. The choice is saved automatically and does not require a restart.
+
+| Appearance | Shape and color | Highlights | Best for |
+| --- | --- | --- | --- |
+| **Glass orb** | Translucent glass sphere with a highlight, rim refraction and a status dot | The lightest option; keeps the original glass look and edge docking | Long work sessions where the desktop should stay quiet |
+| **Cat head** | Just the cat face, with no outer glass circle | Smaller silhouette; keeps click-to-open, drag, context menu and edge docking | Cat fans who do not need a large animated pet |
+| **Lounging cat · cream-white (animated full body)** | Cream-white fur with soft orange-brown tabby markings, full-body lounging pose | Complete animation loop: blinking, looking around, raising a paw, yawning, sleeping and edge peeking | A calm desk companion that occasionally moves |
+| **Lounging cat · golden shaded (animated full body)** | Golden-brown gradient coat with warmer ears, cheeks and back | Same animations and interactions as the cream-white cat, with a different coat | Warm-toned desktops, or rotating between the two cats |
+
+### What the lounging cats do
+
+Both coats share the same animation and interaction cycle, timed in real time:
+
+- **Idle, blinking and looking around:** the cat rests, with occasional blinks, glances left/right and a gentle paw raise.
+- **Yawning:** around 10 seconds into the cycle it transitions naturally into a yawn.
+- **Sleeping:** around 12.5 seconds it lies down, switches between breathing frames, and two staggered `z` letters float above it.
+- **Hover interaction:** moving the pointer over the cat wakes it and triggers a looping paw wave; moving away lowers the paw, pauses, and then restarts the idle cycle.
+- **Press and drag:** while dragging, the cat holds a raised-paw pose instead of running other animations; releasing near a screen edge docks it smoothly.
+- **Edge peeking:** after tucking away, the cat peeks out at random every 3.8–7.6 seconds. The left/right edges show a side profile; the top/bottom edges show a front view. It perks its ears, tilts its head and bounces back before retreating.
+- **Status bubble:** hovering the floating ball or cat shows the hint bubble; errors use a red status dot, and long messages wrap automatically.
+
+### Glass orb and cat head
+
+- **Glass orb:** translucent glass shell with rim highlight and layered soft shadows; a green or red status dot indicates service state.
+- **Cat head:** draws only the cat face without the outer glass circle, for a more compact presence.
+- Every appearance can still be dragged to any screen edge to tuck away, revealed by hovering, clicked to reopen the main window and right-clicked for the menu. If you hide the floating ball, show it again from the main-window settings button or the tray menu.
 
 ## Download and launch
 
@@ -76,7 +104,8 @@ Tips:
 - The minimize button moves the window to the tray while the service and floating ball keep running; click the floating ball or cat to bring the window back.
 - Hover a recent send to read the full-content card; click the card to copy that message.
 - Drag the floating ball to a screen edge and it eases away when the pointer leaves; hover the exposed edge to reveal it smoothly, and drag it away to keep it on screen.
-- Right-click the floating ball or cat to change its appearance, open Settings or exit.
+- Right-click the floating ball or cat to change its appearance, open Settings or exit; the main-window settings button opens the same quick menu.
+- To switch pets quickly, click the main-window settings button → "Floating ball appearance" and choose the glass orb, cat head, cream-white lounging cat or golden-shaded lounging cat.
 
 ## How it works
 
@@ -123,9 +152,20 @@ Usually the PC focus is not in an editable field. Click the target input box on 
 
 Make sure the phone and PC are on the same network and that AirType is allowed through the Private-network firewall. If the PC has several networks, click the network address at the bottom left of the window, then scan again.
 
-### Can I change the floating ball to a cat?
+### Can I change the floating ball to a cat? Which pets are available?
 
-Yes. Open "Floating ball appearance" from the floating ball or tray context menu and choose the glass orb, the cat head or the animated lounging cat; the choice is remembered.
+Yes. The main-window settings button, the floating-ball context menu and the tray icon menu all expose "Floating ball appearance" with four choices:
+
+- Glass orb: a translucent glass sphere, the lightest option.
+- Cat head: just the cat face, with no outer glass circle.
+- Lounging cat · cream-white (animated full body): blinking, looking around, yawning, sleeping and edge peek animations.
+- Lounging cat · golden shaded (animated full body): the same actions with a warmer golden-brown coat.
+
+The selection applies immediately and is saved. See "Floating ball and pet guide" above for every action and interaction.
+
+### Does the settings button in the main window open the same menu?
+
+Yes. Clicking the title-bar settings button opens the same quick menu under the button, with copy pairing link, refresh QR, floating-ball appearance, Settings, hide/show floating ball and Exit. Its highlight clears when the menu closes.
 
 ### Is it good for dictating AI prompts?
 
@@ -147,9 +187,9 @@ This produces `dist\AirType.exe` plus the dependency files it needs. Source and 
 
 ```text
 src/PhoneInput/
-├─ web/                 Desktop WebView2 interface (including theme/shadows scripts)
+├─ web/                 Desktop WebView2 interface (including settings menu, theme/shadows scripts)
 ├─ mobile/              Phone input page (embedded into the exe at build time)
-├─ sprites/             Animated lounging-cat sprite assets
+├─ sprites/             Animated lounging-cat sprites (cream-white and golden-shaded sets)
 ├─ MainForm.cs          Desktop shell, service, themes and tray
 ├─ FloatingBallForm.cs  Glass orb / cat head / lounging cat and edge animation
 ├─ FloatingBubbleForm.cs Hover status bubble above the icon

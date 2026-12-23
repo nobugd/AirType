@@ -179,29 +179,16 @@ namespace PhoneInput
 
                     using (GraphicsPath path = Ui.RoundRect(pill, radius))
                     {
-                        if (_appleTheme)
+                        Color topBg = _appleTheme ? Color.FromArgb(250, 255, 255, 255) : Color.FromArgb(248, 252, 254, 255);
+                        Color botBg = _appleTheme ? Color.FromArgb(246, 248, 248, 250) : Color.FromArgb(246, 240, 247, 255);
+                        Color rimColor = _appleTheme ? Color.FromArgb(30, 0, 0, 0) : Color.FromArgb(52, 74, 128, 196);
+                        using (LinearGradientBrush bg = new LinearGradientBrush(pill, topBg, botBg, 90f))
                         {
-                            using (LinearGradientBrush bg = new LinearGradientBrush(pill,
-                                Color.FromArgb(246, 255, 255, 255), Color.FromArgb(242, 246, 247, 250), 90f))
-                            {
-                                g.FillPath(bg, path);
-                            }
-                            using (Pen border = new Pen(Color.FromArgb(28, 0, 0, 0), 1f * _scale))
-                            {
-                                g.DrawPath(border, path);
-                            }
+                            g.FillPath(bg, path);
                         }
-                        else
+                        using (Pen border = new Pen(rimColor, 1f * _scale))
                         {
-                            using (LinearGradientBrush bg = new LinearGradientBrush(pill,
-                                Color.FromArgb(240, 28, 42, 62), Color.FromArgb(244, 18, 28, 44), 90f))
-                            {
-                                g.FillPath(bg, path);
-                            }
-                            using (Pen border = new Pen(Color.FromArgb(38, 255, 255, 255), 1f * _scale))
-                            {
-                                g.DrawPath(border, path);
-                            }
+                            g.DrawPath(border, path);
                         }
                     }
                 }
@@ -218,17 +205,17 @@ namespace PhoneInput
                     g.CompositingMode = CompositingMode.SourceOver;
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.PixelOffsetMode = PixelOffsetMode.Half;
-                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
                     Color dotColor = _isError
-                        ? Color.FromArgb(239, 83, 80)
-                        : (_appleTheme ? Color.FromArgb(48, 209, 88) : Color.FromArgb(35, 198, 128));
+                        ? Color.FromArgb(215, 42, 40)
+                        : (_appleTheme ? Color.FromArgb(40, 198, 78) : Color.FromArgb(23, 170, 105));
                     float dotCx = (float)Math.Round(pill.X + padX + dotSize / 2f);
                     float dotCy = (float)Math.Round(pill.Y + pill.Height / 2f);
-                    Ui.FillCircle(g, Color.FromArgb(45, dotColor), dotCx, dotCy, dotSize * 0.85f);
+                    Ui.FillCircle(g, Color.FromArgb(42, dotColor), dotCx, dotCy, dotSize * 0.85f);
                     Ui.FillCircle(g, dotColor, dotCx, dotCy, dotSize * 0.5f);
 
-                    Color textColor = _appleTheme ? Color.FromArgb(29, 29, 31) : Color.FromArgb(244, 249, 255);
+                    Color textColor = _appleTheme ? Color.FromArgb(29, 29, 31) : Color.FromArgb(23, 37, 56);
                     using (Font font = new Font(_fontFamily, fontSize, FontStyle.Regular, GraphicsUnit.Point))
                     using (SolidBrush tb = new SolidBrush(textColor))
                     using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))

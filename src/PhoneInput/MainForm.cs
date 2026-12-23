@@ -337,7 +337,56 @@ namespace PhoneInput
                 case "theme":
                     SetTheme(string.Equals(ExtractJsonString(json, "theme"), "apple", StringComparison.OrdinalIgnoreCase));
                     break;
+                case "menu":
+                    double fallbackX = ClientSize.Width / Math.Max(1f, _scale) - 56.0;
+                    double fallbackY = 46.0;
+                    double menuX = ExtractJsonNumber(json, "x", fallbackX);
+                    double menuY = ExtractJsonNumber(json, "y", fallbackY);
+                    // Let the WebView finish its mouse-up/capture release first; showing
+                    // the popup synchronously inside WebMessageReceived lets WebView2
+                    // steal mouse capture back, so outside clicks would not dismiss it.
+                    BeginInvoke(new Action(delegate
+                    {
+                        if (!IsDisposed && !Disposing)
+                        {
+                            ShowMainMenu(menuX, menuY);
+                        }
+                    }));
+                    break;
             }
+        }
+
+        private static double ExtractJsonNumber(string json, string key, double fallback)
+        {
+            if (string.IsNullOrEmpty(json))
+            {
+                return fallback;
+            }
+            string marker = "\"" + key + "\":";
+            int start = json.IndexOf(marker, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                return fallback;
+            }
+            start += marker.Length;
+            int end = start;
+            while (end < json.Length)
+            {
+                char c = json[end];
+                if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E')
+                {
+                    end++;
+                }
+                else
+                {
+                    break;
+                }
+            }
+            double value;
+            return end > start && double.TryParse(json.Substring(start, end - start),
+                NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                ? value
+                : fallback;
         }
 
         private static string ExtractJsonString(string json, string key)
@@ -1024,10 +1073,24 @@ namespace PhoneInput
 
         private ContextMenuStrip BuildBallMenu()
         {
+            return BuildActionMenu(true);
+        }
+
+        private ContextMenuStrip BuildMainMenu()
+        {
+            return BuildActionMenu(false);
+        }
+
+        private ContextMenuStrip BuildActionMenu(bool forBall)
+        {
             ContextMenuStrip menu = CreateStyledMenu();
 
-            ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻语");
-            openItem.Click += delegate { RestoreFromTray(); };
+            if (forBall)
+            {
+                ToolStripMenuItem openItem = new ToolStripMenuItem("打开轻语");
+                openItem.Click += delegate { RestoreFromTray(); };
+                menu.Items.Add(openItem);
+            }
 
             ToolStripMenuItem copyItem = new ToolStripMenuItem("复制扫码链接");
             copyItem.Click += delegate { CopyLink(); };
@@ -1035,12 +1098,20 @@ namespace PhoneInput
             ToolStripMenuItem refreshItem = new ToolStripMenuItem("刷新二维码");
             refreshItem.Click += delegate { RefreshQr(); };
 
-            ToolStripMenuItem hideItem = new ToolStripMenuItem("隐藏悬浮球");
-            hideItem.Click += delegate
+            ToolStripMenuItem ballItem = new ToolStripMenuItem("隐藏悬浮球");
+            ballItem.Click += delegate
             {
-                if (_ball != null)
+                if (_ball != null && !_ball.IsDisposed)
                 {
-                    _ball.Hide();
+                    if (_ball.Visible)
+                    {
+                        _ball.Hide();
+                    }
+                    else
+                    {
+                        _ball.Show();
+                        _ball.Activate();
+                    }
                 }
             };
 
@@ -1049,21 +1120,76 @@ namespace PhoneInput
             exitItem.ForeColor = Theme.MenuDanger;
             exitItem.Click += delegate { ExitApplication(); };
 
-            menu.Items.Add(openItem);
             menu.Items.Add(copyItem);
             menu.Items.Add(refreshItem);
             menu.Items.Add(BuildAppearanceMenu());
             menu.Items.Add(BuildSettingsMenu());
-            menu.Items.Add(hideItem);
+            menu.Items.Add(ballItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(exitItem);
 
             menu.Opening += delegate
             {
                 copyItem.Enabled = !string.IsNullOrEmpty(_url);
+                bool hasBall = _ball != null && !_ball.IsDisposed;
+                if (forBall)
+                {
+                    ballItem.Text = "隐藏悬浮球";
+                    ballItem.Visible = hasBall && _ball.Visible;
+                }
+                else
+                {
+                    ballItem.Visible = hasBall;
+                    ballItem.Text = hasBall && _ball.Visible ? "隐藏悬浮球" : "显示悬浮球";
+                }
             };
 
             return menu;
+        }
+
+        private void ShowMainMenu(double anchorXDip, double anchorYDip)
+        {
+            ContextMenuStrip menu = BuildMainMenu();
+            SyncMenuTheme(menu);
+            menu.Closed += delegate { NotifyMenuClosed(); };
+
+            int px = (int)Math.Round(anchorXDip * _scale);
+            int py = (int)Math.Round(anchorYDip * _scale);
+            Point anchor = PointToScreen(new Point(px, py));
+            Size preferred = menu.GetPreferredSize(Size.Empty);
+            int menuWidth = Math.Max(1, preferred.Width);
+            int menuHeight = Math.Max(1, preferred.Height);
+            Rectangle work = Screen.FromPoint(anchor).WorkingArea;
+
+            int left = anchor.X - menuWidth;
+            int top = anchor.Y;
+            left = Math.Max(work.Left + 8, Math.Min(left, work.Right - menuWidth - 8));
+            top = Math.Max(work.Top + 8, Math.Min(top, work.Bottom - menuHeight - 8));
+
+            try
+            {
+                NativeMethods.SetForegroundWindow(Handle);
+            }
+            catch (Exception) { }
+            menu.Show(this, PointToClient(new Point(left, top)));
+            try
+            {
+                menu.Focus();
+                menu.Capture = true;
+            }
+            catch (Exception) { }
+        }
+
+        private void NotifyMenuClosed()
+        {
+            if (_webReady && _webView != null && !_webView.IsDisposed && _webView.CoreWebView2 != null)
+            {
+                try
+                {
+                    _webView.CoreWebView2.PostWebMessageAsJson("{\"type\":\"menu-closed\"}");
+                }
+                catch (Exception) { }
+            }
         }
 
         private void UpdateBallStatus()
