@@ -121,7 +121,24 @@ try {
         "/resource:$(Join-Path $sourceDir 'sprites\cat-peek.png'),PhoneInput.sprites.cat-peek.png",
         "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-perk.png'),PhoneInput.sprites.cat-peek-perk.png",
         "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-bottom-perk.png'),PhoneInput.sprites.cat-peek-bottom-perk.png",
-        "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-bottom.png'),PhoneInput.sprites.cat-peek-bottom.png"
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-peek-bottom.png'),PhoneInput.sprites.cat-peek-bottom.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-idle.png'),PhoneInput.sprites.goldcat-idle.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-play-blink.png'),PhoneInput.sprites.goldcat-play-blink.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-play-look.png'),PhoneInput.sprites.goldcat-play-look.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-play-paw.png'),PhoneInput.sprites.goldcat-play-paw.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-yawn-1.png'),PhoneInput.sprites.goldcat-yawn-1.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-yawn-2.png'),PhoneInput.sprites.goldcat-yawn-2.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-sleep-down.png'),PhoneInput.sprites.goldcat-sleep-down.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-sleep-1.png'),PhoneInput.sprites.goldcat-sleep-1.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-sleep-2.png'),PhoneInput.sprites.goldcat-sleep-2.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-wake.png'),PhoneInput.sprites.goldcat-wake.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-grab.png'),PhoneInput.sprites.goldcat-grab.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-grab-2.png'),PhoneInput.sprites.goldcat-grab-2.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-grab-3.png'),PhoneInput.sprites.goldcat-grab-3.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek.png'),PhoneInput.sprites.goldcat-peek.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-perk.png'),PhoneInput.sprites.goldcat-peek-perk.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-bottom-perk.png'),PhoneInput.sprites.goldcat-peek-bottom-perk.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-bottom.png'),PhoneInput.sprites.goldcat-peek-bottom.png"
     )
     $cscArgs += $sources
 

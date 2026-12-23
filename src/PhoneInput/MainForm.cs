@@ -78,6 +78,7 @@ namespace PhoneInput
                 if (File.Exists(AppearancePreference))
                 {
                     string val = File.ReadAllText(AppearancePreference).Trim();
+                    if (string.Equals(val, "goldcat", StringComparison.OrdinalIgnoreCase)) return FloatingBallMode.GoldCat;
                     if (string.Equals(val, "petcat", StringComparison.OrdinalIgnoreCase)) return FloatingBallMode.PetCat;
                     if (string.Equals(val, "cat", StringComparison.OrdinalIgnoreCase)) return FloatingBallMode.CatHead;
                     return FloatingBallMode.Glass;
@@ -898,18 +899,22 @@ namespace PhoneInput
             choices.ShowCheckMargin = true;
             ToolStripMenuItem glass = new ToolStripMenuItem("玻璃球");
             ToolStripMenuItem cat = new ToolStripMenuItem("小猫头像");
-            ToolStripMenuItem petCat = new ToolStripMenuItem("趴趴猫（动态全身）");
+            ToolStripMenuItem petCat = new ToolStripMenuItem("趴趴猫 · 奶白（动态全身）");
+            ToolStripMenuItem goldCat = new ToolStripMenuItem("趴趴猫 · 金渐层（动态全身）");
             glass.Click += delegate { SetAppearance(FloatingBallMode.Glass); };
             cat.Click += delegate { SetAppearance(FloatingBallMode.CatHead); };
             petCat.Click += delegate { SetAppearance(FloatingBallMode.PetCat); };
+            goldCat.Click += delegate { SetAppearance(FloatingBallMode.GoldCat); };
             choices.Items.Add(glass);
             choices.Items.Add(cat);
             choices.Items.Add(petCat);
+            choices.Items.Add(goldCat);
             choices.Opening += delegate
             {
                 glass.Checked = _appearance == FloatingBallMode.Glass;
                 cat.Checked = _appearance == FloatingBallMode.CatHead;
                 petCat.Checked = _appearance == FloatingBallMode.PetCat;
+                goldCat.Checked = _appearance == FloatingBallMode.GoldCat;
             };
             appearance.DropDown = choices;
             return appearance;
@@ -1000,7 +1005,9 @@ namespace PhoneInput
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(AppearancePreference));
-                string val = mode == FloatingBallMode.PetCat ? "petcat" : (mode == FloatingBallMode.CatHead ? "cat" : "glass");
+                string val = mode == FloatingBallMode.GoldCat ? "goldcat"
+                    : (mode == FloatingBallMode.PetCat ? "petcat"
+                    : (mode == FloatingBallMode.CatHead ? "cat" : "glass"));
                 File.WriteAllText(AppearancePreference, val);
                 if (mode == FloatingBallMode.CatHead)
                 {

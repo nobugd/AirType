@@ -12,7 +12,8 @@ namespace PhoneInput
     {
         Glass = 0,
         CatHead = 1,
-        PetCat = 2
+        PetCat = 2,
+        GoldCat = 3
     }
 
     // Always-on-top floating ball / desktop cat rendered as a per-pixel alpha layered window.
@@ -56,6 +57,7 @@ namespace PhoneInput
         private int _status;
 
         // Full-body cat animation state
+        private string _loadedSpritePrefix;
         private Bitmap _petIdle;
         private Bitmap _petPlayBlink;
         private Bitmap _petPlayLook;
@@ -135,7 +137,7 @@ namespace PhoneInput
                 {
                     _tuckProgress = _animTo;
                     _animTimer.Stop();
-                    if (_tuckProgress >= 0.99f && _mode == FloatingBallMode.PetCat)
+                    if (_tuckProgress >= 0.99f && IsPetMode)
                     {
                         ScheduleNextPeek();
                     }
@@ -160,9 +162,11 @@ namespace PhoneInput
             };
         }
 
-        private float CurrentLogicalWidth { get { return _mode == FloatingBallMode.PetCat ? PetLogicalWidth : LogicalSize; } }
-        private float CurrentLogicalHeight { get { return _mode == FloatingBallMode.PetCat ? PetLogicalHeight : LogicalSize; } }
-        private float CurrentLogicalMargin { get { return _mode == FloatingBallMode.PetCat ? PetLogicalMargin : LogicalMargin; } }
+        private bool IsPetMode { get { return _mode == FloatingBallMode.PetCat || _mode == FloatingBallMode.GoldCat; } }
+        private string ActiveSpritePrefix { get { return _mode == FloatingBallMode.GoldCat ? "goldcat" : "cat"; } }
+        private float CurrentLogicalWidth { get { return IsPetMode ? PetLogicalWidth : LogicalSize; } }
+        private float CurrentLogicalHeight { get { return IsPetMode ? PetLogicalHeight : LogicalSize; } }
+        private float CurrentLogicalMargin { get { return IsPetMode ? PetLogicalMargin : LogicalMargin; } }
 
         private void ApplyLogicalSize()
         {
@@ -171,25 +175,56 @@ namespace PhoneInput
                 (int)Math.Round(CurrentLogicalHeight * _scale));
         }
 
+        private void DisposePetSprites()
+        {
+            if (_petIdle != null) { _petIdle.Dispose(); _petIdle = null; }
+            if (_petPlayBlink != null) { _petPlayBlink.Dispose(); _petPlayBlink = null; }
+            if (_petPlayLook != null) { _petPlayLook.Dispose(); _petPlayLook = null; }
+            if (_petPlayPaw != null) { _petPlayPaw.Dispose(); _petPlayPaw = null; }
+            if (_petWake != null) { _petWake.Dispose(); _petWake = null; }
+            if (_petGrab2 != null && _petGrab2 != _petGrab1) _petGrab2.Dispose();
+            if (_petGrab3 != null && _petGrab3 != _petGrab1) _petGrab3.Dispose();
+            if (_petGrab1 != null) _petGrab1.Dispose();
+            _petGrab1 = _petGrab2 = _petGrab3 = null;
+            if (_petYawn2 != null && _petYawn2 != _petYawn1) _petYawn2.Dispose();
+            if (_petYawn1 != null) _petYawn1.Dispose();
+            _petYawn1 = _petYawn2 = null;
+            if (_petSleepDown != null) { _petSleepDown.Dispose(); _petSleepDown = null; }
+            if (_petSleep2 != null && _petSleep2 != _petSleep1) _petSleep2.Dispose();
+            if (_petSleep1 != null) _petSleep1.Dispose();
+            _petSleep1 = _petSleep2 = null;
+            if (_petPeek != null) { _petPeek.Dispose(); _petPeek = null; }
+            if (_petPeekPerk != null) { _petPeekPerk.Dispose(); _petPeekPerk = null; }
+            if (_petPeekBottomPerk != null) { _petPeekBottomPerk.Dispose(); _petPeekBottomPerk = null; }
+            if (_petPeekBottom != null && _petPeekBottom != _petIdle) _petPeekBottom.Dispose();
+            _petPeekBottom = null;
+            _loadedSpritePrefix = null;
+        }
+
         private void LoadPetSprites()
         {
-            _petIdle = LoadSpriteResource("PhoneInput.sprites.cat-idle.png");
-            _petPlayBlink = LoadSpriteResource("PhoneInput.sprites.cat-play-blink.png");
-            _petPlayLook = LoadSpriteResource("PhoneInput.sprites.cat-play-look.png");
-            _petPlayPaw = LoadSpriteResource("PhoneInput.sprites.cat-play-paw.png");
-            _petWake = LoadSpriteResource("PhoneInput.sprites.cat-wake.png");
-            _petGrab1 = LoadSpriteResource("PhoneInput.sprites.cat-grab.png");
-            _petGrab2 = LoadSpriteResource("PhoneInput.sprites.cat-grab-2.png") ?? _petGrab1;
-            _petGrab3 = LoadSpriteResource("PhoneInput.sprites.cat-grab-3.png") ?? _petGrab1;
-            _petYawn1 = LoadSpriteResource("PhoneInput.sprites.cat-yawn-1.png");
-            _petYawn2 = LoadSpriteResource("PhoneInput.sprites.cat-yawn-2.png") ?? _petYawn1;
-            _petSleepDown = LoadSpriteResource("PhoneInput.sprites.cat-sleep-down.png");
-            _petSleep1 = LoadSpriteResource("PhoneInput.sprites.cat-sleep-1.png");
-            _petSleep2 = LoadSpriteResource("PhoneInput.sprites.cat-sleep-2.png") ?? _petSleep1;
-            _petPeek = LoadSpriteResource("PhoneInput.sprites.cat-peek.png");
-            _petPeekPerk = LoadSpriteResource("PhoneInput.sprites.cat-peek-perk.png");
-            _petPeekBottomPerk = LoadSpriteResource("PhoneInput.sprites.cat-peek-bottom-perk.png");
-            _petPeekBottom = LoadSpriteResource("PhoneInput.sprites.cat-peek-bottom.png") ?? _petIdle;
+            string prefix = ActiveSpritePrefix;
+            if (_loadedSpritePrefix == prefix && _petIdle != null) return;
+            DisposePetSprites();
+            _loadedSpritePrefix = prefix;
+            string p = "PhoneInput.sprites." + prefix + "-";
+            _petIdle = LoadSpriteResource(p + "idle.png");
+            _petPlayBlink = LoadSpriteResource(p + "play-blink.png");
+            _petPlayLook = LoadSpriteResource(p + "play-look.png");
+            _petPlayPaw = LoadSpriteResource(p + "play-paw.png");
+            _petWake = LoadSpriteResource(p + "wake.png");
+            _petGrab1 = LoadSpriteResource(p + "grab.png");
+            _petGrab2 = LoadSpriteResource(p + "grab-2.png") ?? _petGrab1;
+            _petGrab3 = LoadSpriteResource(p + "grab-3.png") ?? _petGrab1;
+            _petYawn1 = LoadSpriteResource(p + "yawn-1.png");
+            _petYawn2 = LoadSpriteResource(p + "yawn-2.png") ?? _petYawn1;
+            _petSleepDown = LoadSpriteResource(p + "sleep-down.png");
+            _petSleep1 = LoadSpriteResource(p + "sleep-1.png");
+            _petSleep2 = LoadSpriteResource(p + "sleep-2.png") ?? _petSleep1;
+            _petPeek = LoadSpriteResource(p + "peek.png");
+            _petPeekPerk = LoadSpriteResource(p + "peek-perk.png");
+            _petPeekBottomPerk = LoadSpriteResource(p + "peek-bottom-perk.png");
+            _petPeekBottom = LoadSpriteResource(p + "peek-bottom.png") ?? _petIdle;
         }
 
         private static Bitmap LoadSpriteResource(string resourceName)
@@ -242,6 +277,8 @@ namespace PhoneInput
             Point center = new Point(Left + Width / 2, Top + Height / 2);
             _mode = mode;
             _peeking = false;
+            _petPhaseStart = DateTime.UtcNow;
+            if (IsPetMode) LoadPetSprites();
             ApplyLogicalSize();
 
             Rectangle area = Screen.FromPoint(center).WorkingArea;
@@ -276,7 +313,7 @@ namespace PhoneInput
         private void UpdatePetTimerState()
         {
             if (_petTimer == null) return;
-            bool shouldRun = Visible && _mode == FloatingBallMode.PetCat;
+            bool shouldRun = Visible && IsPetMode;
             if (shouldRun && !_petTimer.Enabled)
             {
                 _petPhaseStart = DateTime.UtcNow;
@@ -290,7 +327,7 @@ namespace PhoneInput
 
         private void OnPetTick(object sender, EventArgs e)
         {
-            if (!Visible || IsDisposed || _mode != FloatingBallMode.PetCat)
+            if (!Visible || IsDisposed || !IsPetMode)
             {
                 _petTimer.Stop();
                 return;
@@ -576,7 +613,7 @@ namespace PhoneInput
                 return;
             }
 
-            if (_mode == FloatingBallMode.PetCat)
+            if (IsPetMode)
             {
                 RenderPetCat(width, height);
                 return;
@@ -927,23 +964,7 @@ namespace PhoneInput
                 if (_hoverTimer != null) _hoverTimer.Dispose();
                 if (_tip != null) _tip.Dispose();
                 if (_bubble != null) _bubble.Dispose();
-                if (_petIdle != null) _petIdle.Dispose();
-                if (_petPlayBlink != null) _petPlayBlink.Dispose();
-                if (_petPlayLook != null) _petPlayLook.Dispose();
-                if (_petPlayPaw != null) _petPlayPaw.Dispose();
-                if (_petWake != null) _petWake.Dispose();
-                if (_petGrab1 != null) _petGrab1.Dispose();
-                if (_petGrab2 != null && _petGrab2 != _petGrab1) _petGrab2.Dispose();
-                if (_petGrab3 != null && _petGrab3 != _petGrab1) _petGrab3.Dispose();
-                if (_petYawn1 != null) _petYawn1.Dispose();
-                if (_petYawn2 != null && _petYawn2 != _petYawn1) _petYawn2.Dispose();
-                if (_petSleepDown != null) _petSleepDown.Dispose();
-                if (_petSleep1 != null) _petSleep1.Dispose();
-                if (_petSleep2 != null && _petSleep2 != _petSleep1) _petSleep2.Dispose();
-                if (_petPeek != null) _petPeek.Dispose();
-                if (_petPeekPerk != null) _petPeekPerk.Dispose();
-                if (_petPeekBottomPerk != null) _petPeekBottomPerk.Dispose();
-                if (_petPeekBottom != null && _petPeekBottom != _petIdle) _petPeekBottom.Dispose();
+                DisposePetSprites();
             }
             base.Dispose(disposing);
         }
