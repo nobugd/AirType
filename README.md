@@ -1,6 +1,6 @@
 # 轻打 PhoneInput：用手机语音输入给电脑打字
 
-**简体中文** · [English](README.en.md)
+[![中文](https://img.shields.io/badge/语言-中文-brightgreen)](README.md) [![English](https://img.shields.io/badge/Language-English-blue)](README_EN.md)
 
 **把手机变成 Windows 电脑的麦克风。** 扫码打开手机输入页，用手机键盘自带的语音输入口述，文字会发送到电脑当前光标处。适合口述 AI 提示词、整理会议笔记、输入代码需求，或在办公室小声说出想写的内容。
 

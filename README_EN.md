@@ -1,6 +1,6 @@
 # PhoneInput (轻打): voice typing from your phone to your PC
 
-[简体中文](README.md) · **English**
+[![中文](https://img.shields.io/badge/语言-中文-brightgreen)](README.md) [![English](https://img.shields.io/badge/Language-English-blue)](README_EN.md)
 
 **Turn your phone into the microphone for your Windows PC.** Scan the QR code to open the phone input page, dictate with your phone keyboard's built-in voice input, and the text is sent to the cursor in your active Windows application. It is handy for dictating AI prompts, capturing meeting notes, describing code changes, or quietly saying what you want to write in an open office.
 
