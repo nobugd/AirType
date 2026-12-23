@@ -1,6 +1,6 @@
 ﻿#requires -version 5.1
 <#
-轻语 AirType（PhoneInput）构建脚本
+轻语 AirType 构建脚本
 
 环境要求：
   - Windows（x64）
@@ -17,7 +17,7 @@
   - lib\WebView2\*                     手动引入的 WebView2 托管程序集、x64 Loader 与许可
 
 输出：
-  - dist\PhoneInput.exe                应用主程序
+  - dist\AirType.exe                   应用主程序
   - dist\*.dll                         运行所需依赖（QRCoder、WebView2）
   - dist\*.txt                         第三方许可文件
 
@@ -58,7 +58,12 @@ try {
     Copy-Item -LiteralPath (Join-Path $webViewDir 'WebView2Loader.dll') -Destination $dist -Force
     Copy-Item -LiteralPath (Join-Path $webViewDir 'LICENSE.txt') -Destination (Join-Path $dist 'WebView2.LICENSE.txt') -Force
 
-    $out = Join-Path $dist 'PhoneInput.exe'
+    $legacy = Join-Path $dist 'PhoneInput.exe'
+    if (Test-Path -LiteralPath $legacy) {
+        Remove-Item -LiteralPath $legacy -Force
+    }
+
+    $out = Join-Path $dist 'AirType.exe'
     if (Test-Path -LiteralPath $out) {
         Remove-Item -LiteralPath $out -Force
     }

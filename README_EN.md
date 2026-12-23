@@ -1,4 +1,4 @@
-# AirType (PhoneInput): voice typing from your phone to your PC
+# AirType: voice typing from your phone to your PC
 
 [![中文](https://img.shields.io/badge/语言-中文-brightgreen)](README.md) [![English](https://img.shields.io/badge/Language-English-blue)](README_EN.md)
 
@@ -34,7 +34,7 @@ Voice input at a desktop usually means a specific input method, a PC microphone,
 - **Floating ball appearance:** choose from the context menu's "Floating ball appearance":
   - **Glass orb:** the original glass floating ball.
   - **Cat head:** just the cat head, with no outer glass circle.
-  - **Lounging cat (animated full body):** a full-body cat that blinks, looks around, reaches a paw, yawns and sleeps; hovering raises its paw, and after docking at an edge it occasionally peeks out.
+  - **Lounging cat (animated full body):** choose a cream-white or golden-shaded coat; the full-body cat blinks, looks around, reaches a paw, yawns and sleeps, and raises its paw when hovered. After docking at an edge it occasionally peeks out.
 - **Hover bubble:** hovering the floating ball or cat shows a status bubble saying "轻语 AirType · 单击打开，拖动移动，右键更多" (click to open, drag to move, right-click for more). The bubble sizes itself to its text, prefers to sit above the icon, and wraps long messages.
 - **Edge docking:** drag the floating ball to any screen edge and it eases out of the way while keeping a hover strip; approaching it smoothly reveals it again, and dragging it away keeps it on screen.
 - **Context menus:** dark rounded glass menus with a palette tuned to the Aurora or Apple theme; soft hover highlights, hairline separators, muted red exit items and checked appearance/settings submenus.
@@ -43,19 +43,19 @@ Voice input at a desktop usually means a specific input method, a PC microphone,
 
 ## Download and launch
 
-The repository already includes a runnable `dist/` folder. You can also download the [latest Windows package](https://github.com/nobugd/phone-input/releases/latest) (unzip, then run `PhoneInput.exe`):
+The repository already includes a runnable `dist/` folder. You can also download the [latest Windows package](https://github.com/nobugd/AirType/releases/latest) (unzip, then run `AirType.exe`):
 
 1. Download the repository, or use **Code → Download ZIP** at the top right of the page.
-2. Unzip it and run `dist\PhoneInput.exe`.
+2. Unzip it and run `dist\AirType.exe`.
 3. If Windows Firewall asks on first launch, allow AirType on **Private networks**.
 4. Scan the QR code on the left of the window with your phone, and open the input page in your phone browser.
 
 Or from a terminal:
 
 ```powershell
-git clone https://github.com/nobugd/phone-input.git
-cd phone-input
-Start-Process .\dist\PhoneInput.exe
+git clone https://github.com/nobugd/AirType.git
+cd AirType
+Start-Process .\dist\AirType.exe
 ```
 
 Requires Windows 10 / 11 (x64) and the Microsoft Edge WebView2 Runtime (usually already present on Windows 11). `dist/` also contains the QRCoder and WebView2 components the app needs at runtime.
@@ -143,7 +143,7 @@ Requires Windows 10 / 11 (x64), the `csc.exe` shipped with .NET Framework 4.8, a
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-This produces `dist\PhoneInput.exe` plus the dependency files it needs. Source and resources:
+This produces `dist\AirType.exe` plus the dependency files it needs. Source and resources:
 
 ```text
 src/PhoneInput/

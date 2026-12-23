@@ -111,6 +111,8 @@ namespace PhoneInput
                 _cachedBase = null;
             }
 
+            const int samples = 4;
+            float fontSize = 10.5f * _scale;
             _pad = (int)Math.Ceiling(18f * _scale);
             float padX = 14f * _scale;
             float padY = 9f * _scale;
@@ -125,7 +127,7 @@ namespace PhoneInput
 
             SizeF textSize;
             bool wrapText;
-            using (Font font = new Font(_fontFamily, 9.5f, FontStyle.Regular, GraphicsUnit.Point))
+            using (Font font = new Font(_fontFamily, fontSize, FontStyle.Regular, GraphicsUnit.Point))
             using (Bitmap probe = new Bitmap(1, 1))
             using (Graphics pg = Graphics.FromImage(probe))
             {
@@ -138,93 +140,113 @@ namespace PhoneInput
                 }
             }
 
-            float pillW = (float)Math.Ceiling(padX + dotSize + dotGap + textSize.Width + padX + 6f * _scale);
-            float pillH = (float)Math.Ceiling(Math.Max(34f * _scale, textSize.Height + padY * 2f));
+            float pillW = (float)Math.Ceiling(padX + dotSize + dotGap + textSize.Width + padX + 7f * _scale);
+            float pillH = (float)Math.Ceiling(Math.Max(36f * _scale, textSize.Height + padY * 2f));
             int bmpW = (int)Math.Ceiling(pillW + _pad * 2f);
             int bmpH = (int)Math.Ceiling(pillH + _pad * 2f);
             ClientSize = new Size(bmpW, bmpH);
 
+            RectangleF pill = new RectangleF(_pad, _pad, pillW, pillH);
+            float radius = pillH / 2f;
+
+            // The glass surface and its shadow are supersampled so the pill edge stays smooth at every DPI.
             Bitmap bmp = new Bitmap(bmpW, bmpH, PixelFormat.Format32bppPArgb);
-            using (Graphics g = Graphics.FromImage(bmp))
+            using (Bitmap surface = new Bitmap(bmpW * samples, bmpH * samples, PixelFormat.Format32bppPArgb))
             {
-                g.Clear(Color.Transparent);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-
-                RectangleF pill = new RectangleF(_pad, _pad, pillW, pillH);
-                float radius = pillH / 2f;
-
-                // Multi-layer shadow (contact + ambient penumbra)
-                Color shadowColor = _appleTheme ? Color.FromArgb(16, 20, 28) : Color.FromArgb(12, 28, 56);
-                for (int i = 7; i >= 1; i--)
+                using (Graphics g = Graphics.FromImage(surface))
                 {
-                    float t = i / 7f;
-                    float spread = (1f + 11f * (float)Math.Pow(t, 1.85)) * _scale;
-                    float dy = (0.8f + 5.5f * (float)Math.Pow(t, 1.6)) * _scale;
-                    int alpha = Math.Max(2, (int)Math.Round((i == 1 ? 26 : 16 * Math.Pow(1f - t, 1.35) + 3)));
-                    RectangleF sr = new RectangleF(pill.X - spread * 0.35f, pill.Y + dy - spread * 0.2f,
-                        pill.Width + spread * 0.7f, pill.Height + spread * 0.4f);
-                    using (GraphicsPath sp = Ui.RoundRect(sr, Math.Min(sr.Height / 2f, radius + spread * 0.25f)))
-                    using (SolidBrush sb = new SolidBrush(Color.FromArgb(alpha, shadowColor)))
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.ScaleTransform(samples, samples);
+
+                    // Multi-layer shadow (contact + ambient penumbra)
+                    Color shadowColor = _appleTheme ? Color.FromArgb(16, 20, 28) : Color.FromArgb(12, 28, 56);
+                    for (int i = 7; i >= 1; i--)
                     {
-                        g.FillPath(sb, sp);
+                        float t = i / 7f;
+                        float spread = (1f + 11f * (float)Math.Pow(t, 1.85)) * _scale;
+                        float dy = (0.8f + 5.5f * (float)Math.Pow(t, 1.6)) * _scale;
+                        int alpha = Math.Max(2, (int)Math.Round((i == 1 ? 26 : 16 * Math.Pow(1f - t, 1.35) + 3)));
+                        RectangleF sr = new RectangleF(pill.X - spread * 0.35f, pill.Y + dy - spread * 0.2f,
+                            pill.Width + spread * 0.7f, pill.Height + spread * 0.4f);
+                        using (GraphicsPath sp = Ui.RoundRect(sr, Math.Min(sr.Height / 2f, radius + spread * 0.25f)))
+                        using (SolidBrush sb = new SolidBrush(Color.FromArgb(alpha, shadowColor)))
+                        {
+                            g.FillPath(sb, sp);
+                        }
+                    }
+
+                    using (GraphicsPath path = Ui.RoundRect(pill, radius))
+                    {
+                        if (_appleTheme)
+                        {
+                            using (LinearGradientBrush bg = new LinearGradientBrush(pill,
+                                Color.FromArgb(246, 255, 255, 255), Color.FromArgb(242, 246, 247, 250), 90f))
+                            {
+                                g.FillPath(bg, path);
+                            }
+                            using (Pen border = new Pen(Color.FromArgb(28, 0, 0, 0), 1f * _scale))
+                            {
+                                g.DrawPath(border, path);
+                            }
+                        }
+                        else
+                        {
+                            using (LinearGradientBrush bg = new LinearGradientBrush(pill,
+                                Color.FromArgb(240, 28, 42, 62), Color.FromArgb(244, 18, 28, 44), 90f))
+                            {
+                                g.FillPath(bg, path);
+                            }
+                            using (Pen border = new Pen(Color.FromArgb(38, 255, 255, 255), 1f * _scale))
+                            {
+                                g.DrawPath(border, path);
+                            }
+                        }
                     }
                 }
 
-                using (GraphicsPath path = Ui.RoundRect(pill, radius))
+                using (Graphics g = Graphics.FromImage(bmp))
                 {
-                    if (_appleTheme)
-                    {
-                        using (LinearGradientBrush bg = new LinearGradientBrush(pill,
-                            Color.FromArgb(246, 255, 255, 255), Color.FromArgb(242, 246, 247, 250), 90f))
-                        {
-                            g.FillPath(bg, path);
-                        }
-                        using (Pen border = new Pen(Color.FromArgb(28, 0, 0, 0), 1f * _scale))
-                        {
-                            g.DrawPath(border, path);
-                        }
-                    }
-                    else
-                    {
-                        using (LinearGradientBrush bg = new LinearGradientBrush(pill,
-                            Color.FromArgb(240, 28, 42, 62), Color.FromArgb(244, 18, 28, 44), 90f))
-                        {
-                            g.FillPath(bg, path);
-                        }
-                        using (Pen border = new Pen(Color.FromArgb(38, 255, 255, 255), 1f * _scale))
-                        {
-                            g.DrawPath(border, path);
-                        }
-                    }
-                }
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(surface, new Rectangle(0, 0, bmpW, bmpH),
+                        0, 0, surface.Width, surface.Height, GraphicsUnit.Pixel);
 
-                // Status dot
-                Color dotColor = _isError
-                    ? Color.FromArgb(239, 83, 80)
-                    : (_appleTheme ? Color.FromArgb(48, 209, 88) : Color.FromArgb(35, 198, 128));
-                float dotCx = pill.X + padX + dotSize / 2f;
-                float dotCy = pill.Y + pill.Height / 2f;
-                Ui.FillCircle(g, Color.FromArgb(45, dotColor), dotCx, dotCy, dotSize * 0.85f);
-                Ui.FillCircle(g, dotColor, dotCx, dotCy, dotSize * 0.5f);
+                    // Text and dot are painted at native resolution, snapped to whole pixels for crisp edges.
+                    g.CompositingMode = CompositingMode.SourceOver;
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
-                // Message text
-                Color textColor = _appleTheme ? Color.FromArgb(29, 29, 31) : Color.FromArgb(244, 249, 255);
-                using (Font font = new Font(_fontFamily, 9.5f, FontStyle.Regular, GraphicsUnit.Point))
-                using (SolidBrush tb = new SolidBrush(textColor))
-                {
-                    float textX = pill.X + padX + dotSize + dotGap;
-                    float textY = pill.Y + (pill.Height - textSize.Height) / 2f - 0.5f * _scale;
-                    if (wrapText)
+                    Color dotColor = _isError
+                        ? Color.FromArgb(239, 83, 80)
+                        : (_appleTheme ? Color.FromArgb(48, 209, 88) : Color.FromArgb(35, 198, 128));
+                    float dotCx = (float)Math.Round(pill.X + padX + dotSize / 2f);
+                    float dotCy = (float)Math.Round(pill.Y + pill.Height / 2f);
+                    Ui.FillCircle(g, Color.FromArgb(45, dotColor), dotCx, dotCy, dotSize * 0.85f);
+                    Ui.FillCircle(g, dotColor, dotCx, dotCy, dotSize * 0.5f);
+
+                    Color textColor = _appleTheme ? Color.FromArgb(29, 29, 31) : Color.FromArgb(244, 249, 255);
+                    using (Font font = new Font(_fontFamily, fontSize, FontStyle.Regular, GraphicsUnit.Point))
+                    using (SolidBrush tb = new SolidBrush(textColor))
+                    using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
                     {
-                        g.DrawString(_message, font, tb,
-                            new RectangleF(textX, textY, textSize.Width, textSize.Height + 2f * _scale),
-                            StringFormat.GenericTypographic);
-                    }
-                    else
-                    {
-                        g.DrawString(_message, font, tb, textX, textY, StringFormat.GenericTypographic);
+                        float textX = (float)Math.Round(pill.X + padX + dotSize + dotGap);
+                        float textY = (float)Math.Round(pill.Y + (pill.Height - textSize.Height) / 2f);
+                        if (wrapText)
+                        {
+                            sf.Trimming = StringTrimming.None;
+                            g.DrawString(_message, font, tb,
+                                new RectangleF(textX, textY, (float)Math.Ceiling(textSize.Width) + 1f, textSize.Height + 2f * _scale),
+                                sf);
+                        }
+                        else
+                        {
+                            sf.FormatFlags |= StringFormatFlags.NoWrap;
+                            g.DrawString(_message, font, tb, textX, textY, sf);
+                        }
                     }
                 }
             }

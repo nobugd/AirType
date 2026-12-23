@@ -124,7 +124,7 @@ namespace PhoneInput
             Location = new Point(x, y);
 
             _uiFamily = PickUIFamily();
-            _fMenu = new Font(_uiFamily, 10f, FontStyle.Regular, GraphicsUnit.Point);
+            _fMenu = new Font(_uiFamily, 10.5f, FontStyle.Regular, GraphicsUnit.Point);
             AppMenuRenderer.AppleTheme = _appleTheme;
 
             _formIcon = AppIcon.CreateIcon(Math.Max(16, (int)Math.Round(32f * _scale)));

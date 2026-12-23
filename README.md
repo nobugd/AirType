@@ -1,4 +1,4 @@
-# 轻语 AirType（PhoneInput）：用手机语音输入给电脑打字
+# 轻语 AirType：用手机语音输入给电脑打字
 
 [![中文](https://img.shields.io/badge/语言-中文-brightgreen)](README.md) [![English](https://img.shields.io/badge/Language-English-blue)](README_EN.md)
 
@@ -34,7 +34,7 @@
 - **悬浮球外观**：右键菜单的「悬浮球外观」可选：
   - **玻璃球**：原版玻璃悬浮球。
   - **小猫头像**：只保留小猫头像，不显示外层玻璃圆圈。
-  - **趴趴猫（动态全身）**：完整趴姿小猫，会眨眼、张望、伸爪、打哈欠和睡觉；鼠标移上去会抬爪互动，贴边收起后还会偶尔探头张望。
+  - **趴趴猫（动态全身）**：可选「奶白」或「金渐层」两种花色；完整趴姿小猫会眨眼、张望、伸爪、打哈欠和睡觉，鼠标移上去会抬爪互动，贴边收起后还会偶尔探头张望。
 - **悬浮气泡**：鼠标停留在悬浮球或趴趴猫上会弹出提示气泡，显示「轻语 AirType · 单击打开，拖动移动，右键更多」；气泡按文字自适应宽度并优先显示在图标上方，长提示自动换行。
 - **贴边收起**：拖到屏幕四边后以缓动动画收起，保留可悬停露出区域；鼠标靠近立即平滑展开，拖离边缘恢复常驻。
 - **右键菜单**：深色圆角玻璃菜单，配色随「晴空 / Apple」主题微调；悬停高亮柔和、细分隔线、低饱和红色退出项，以及带勾选的外观和设置子菜单。
@@ -43,19 +43,19 @@
 
 ## 下载与启动
 
-仓库已包含可直接运行的 `dist/` 目录；也可以直接下载 [最新 Windows 打包版本](https://github.com/nobugd/phone-input/releases/latest)（解压后运行 `PhoneInput.exe`）：
+仓库已包含可直接运行的 `dist/` 目录；也可以直接下载 [最新 Windows 打包版本](https://github.com/nobugd/AirType/releases/latest)（解压后运行 `AirType.exe`）：
 
 1. 下载整个仓库，或点击页面右上角的 **Code → Download ZIP**。
-2. 解压后运行 `dist\PhoneInput.exe`。
+2. 解压后运行 `dist\AirType.exe`。
 3. 首次启动如弹出 Windows 防火墙提示，允许轻语 AirType 访问**专用网络**。
 4. 用手机扫描窗口左侧的二维码，在手机浏览器里打开输入页。
 
 也可以使用命令行：
 
 ```powershell
-git clone https://github.com/nobugd/phone-input.git
-cd phone-input
-Start-Process .\dist\PhoneInput.exe
+git clone https://github.com/nobugd/AirType.git
+cd AirType
+Start-Process .\dist\AirType.exe
 ```
 
 需要 Windows 10 / 11（x64）和 Microsoft Edge WebView2 Runtime（Windows 11 通常已自带）。`dist/` 中同时包含运行所需的 QRCoder 与 WebView2 组件。
@@ -143,7 +143,7 @@ Windows SendInput（Unicode 文本）
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-构建后会生成 `dist\PhoneInput.exe` 和所需依赖文件。源码与资源在：
+构建后会生成 `dist\AirType.exe` 和所需依赖文件。源码与资源在：
 
 ```text
 src/PhoneInput/

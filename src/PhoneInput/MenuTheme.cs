@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.Windows.Forms;
 
 namespace PhoneInput
@@ -114,20 +115,31 @@ namespace PhoneInput
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                using (LinearGradientBrush glass = new LinearGradientBrush(
-                    new RectangleF(0f, 0f, e.ToolStrip.Width, e.ToolStrip.Height),
-                    p.BgTop, p.BgBottom, LinearGradientMode.Vertical))
+                RectangleF bounds = new RectangleF(0f, 0f, e.ToolStrip.Width, e.ToolStrip.Height);
+                using (LinearGradientBrush glass = new LinearGradientBrush(bounds, p.BgTop, p.BgBottom, 90f))
                 {
-                    g.FillRectangle(glass, e.ToolStrip.ClientRectangle);
+                    g.FillRectangle(glass, bounds);
                 }
-                using (Pen border = new Pen(p.Border, 1f))
+
+                // The Windows 11 popup clip uses an 8px outer radius. Draw a concentric
+                // 1px inner stroke (7px radius) so the hairline follows the rounded edge
+                // instead of being cut off at the corners.
+                float dpi = 1f;
+                try { dpi = Math.Max(1f, e.ToolStrip.DeviceDpi / 96f); } catch (Exception) { }
+                float inset = 1f * dpi;
+                RectangleF borderRect = new RectangleF(inset, inset,
+                    Math.Max(0f, bounds.Width - inset * 2f), Math.Max(0f, bounds.Height - inset * 2f));
+                using (GraphicsPath borderPath = Ui.RoundRect(borderRect, 8f * dpi, 8f * dpi))
+                using (Pen border = new Pen(p.Border, 1f * dpi))
                 {
-                    g.DrawRectangle(border, 0.5f, 0.5f, e.ToolStrip.Width - 1f, e.ToolStrip.Height - 1f);
+                    border.LineJoin = LineJoin.Round;
+                    g.DrawPath(border, borderPath);
                 }
-                using (Pen sheen = new Pen(p.TopSheen, 1f))
+                using (Pen sheen = new Pen(p.TopSheen, 1f * dpi))
                 {
                     sheen.StartCap = sheen.EndCap = LineCap.Round;
-                    g.DrawLine(sheen, 12f, 1.5f, Math.Max(18f, e.ToolStrip.Width - 12f), 1.5f);
+                    float sheenStart = 14f * dpi;
+                    g.DrawLine(sheen, sheenStart, 2f * dpi, Math.Max(sheenStart + 6f, bounds.Width - sheenStart), 2f * dpi);
                 }
             }
             finally
@@ -185,10 +197,31 @@ namespace PhoneInput
                 e.TextColor = selected ? p.HoverText : p.Text;
             }
             Rectangle text = e.TextRectangle;
-            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
-                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
-            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont,
-                new Rectangle(text.Left, 0, text.Width, e.Item.Height), e.TextColor, flags);
+            Graphics g = e.Graphics;
+            GraphicsState state = g.Save();
+            try
+            {
+                // GDI ClearType produces visible RGB fringes on a dark glass surface.
+                // Grayscale GridFit keeps the menu typography clean and Apple-like.
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                using (SolidBrush brush = new SolidBrush(e.TextColor))
+                using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+                {
+                    sf.FormatFlags |= StringFormatFlags.NoWrap;
+                    sf.Trimming = StringTrimming.EllipsisCharacter;
+                    sf.Alignment = StringAlignment.Near;
+                    sf.LineAlignment = StringAlignment.Center;
+                    RectangleF textRect = new RectangleF(text.Left, 0f,
+                        Math.Max(0f, text.Width + 2f), e.Item.Height);
+                    g.DrawString(e.Text, e.TextFont, brush, textRect, sf);
+                }
+            }
+            finally
+            {
+                g.Restore(state);
+            }
         }
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
@@ -203,10 +236,45 @@ namespace PhoneInput
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
+            if (e.Item == null)
+            {
+                return;
+            }
             MenuPalette p = ActivePalette;
-            bool selected = e.Item != null && e.Item.Selected && e.Item.Enabled;
-            e.ArrowColor = selected ? p.HoverText : p.TextMuted;
-            base.OnRenderArrow(e);
+            bool selected = e.Item.Selected && e.Item.Enabled;
+            Color color = !e.Item.Enabled ? p.TextMuted : (selected ? p.HoverText : p.TextMuted);
+            Rectangle arrow = e.ArrowRectangle;
+            if (arrow.Width <= 0 || arrow.Height <= 0)
+            {
+                return;
+            }
+            Graphics g = e.Graphics;
+            GraphicsState state = g.Save();
+            try
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                float cx = arrow.Left + arrow.Width * 0.46f;
+                float cy = arrow.Top + arrow.Height / 2f;
+                float halfHeight = 4.2f;
+                float width = 3.6f;
+                using (Pen pen = new Pen(color, 1.35f))
+                {
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    pen.LineJoin = LineJoin.Round;
+                    g.DrawLines(pen, new PointF[]
+                    {
+                        new PointF(cx - width * 0.35f, cy - halfHeight),
+                        new PointF(cx + width * 0.55f, cy),
+                        new PointF(cx - width * 0.35f, cy + halfHeight)
+                    });
+                }
+            }
+            finally
+            {
+                g.Restore(state);
+            }
         }
 
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
