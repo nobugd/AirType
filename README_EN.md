@@ -30,7 +30,8 @@ Voice input at a desktop usually means a specific input method, a PC microphone,
 - Light frosted-glass interface with a unified corner center and continuous curvature transitions.
 - On desktop, pairing and connection controls sit on the left, the 5 most recent sends on the right, and the network address can be switched at the bottom. Recent sends show a compact summary; hover a row or focus it with the keyboard to read the full text.
 - The phone composer makes room for the keyboard, and keeps both focus and keyboard open while sending, without reloading the page.
-- The floating ball can dock to any of the four screen edges and tuck itself away. Switch between the glass orb and the cat from "Floating ball appearance" in the orb's or tray's context menu; the choice is remembered.
+- The close button minimizes to the tray by default. Change it to "Exit program" under "Settings" in the context menu; the choice is remembered.
+- The floating ball eases itself away at any of the four screen edges and reveals smoothly on hover. Switch between the glass orb and the cat from "Floating ball appearance"; cat mode shows only the cat with no outer glass circle.
 - Tray and floating-ball menus use a dark rounded glass surface with highlighted hover, lighter separators, and a muted red exit item.
 - The main window is one continuous rounded glass surface with no nested inner frame; its outer edge is supersampled 4× and antialiased per pixel.
 - High-DPI multi-monitor scaling and keyboard operation are supported.

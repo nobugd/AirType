@@ -11,6 +11,10 @@ namespace PhoneInput
         private const float LogicalSize = 62f;
         private const float LogicalBall = 44f;
         private const float LogicalMargin = 9f;
+        private const float Peek = 12f;
+        private const int TuckDelay = 320;
+        private const int TuckDuration = 210;
+        private const int RevealDuration = 150;
         private const int WsExLayered = 0x00080000;
         private const int WsExToolWindow = 0x00000080;
         private const int WsExNoActivate = 0x08000000;
@@ -20,8 +24,13 @@ namespace PhoneInput
         private bool _cat;
         private readonly Timer _hoverTimer;
         private readonly Timer _hideTimer;
+        private readonly Timer _animTimer;
         private DockStyle _edge;
-        private bool _tucked;
+        private float _tuckProgress;
+        private float _animFrom;
+        private float _animTo;
+        private DateTime _animStarted;
+        private int _animDuration;
         private readonly ToolTip _tip;
         private bool _hover;
         private bool _pressed;
@@ -54,7 +63,7 @@ namespace PhoneInput
 
             ClientSize = new Size((int)Math.Round(LogicalSize * _scale), (int)Math.Round(LogicalSize * _scale));
 
-            _hideTimer = new Timer { Interval = 650 };
+            _hideTimer = new Timer { Interval = TuckDelay };
             _hideTimer.Tick += delegate
             {
                 _hideTimer.Stop();
@@ -64,7 +73,20 @@ namespace PhoneInput
                     _hideTimer.Start();
                     return;
                 }
-                _tucked = true;
+                AnimateTuck(true);
+            };
+            _animTimer = new Timer { Interval = 16 };
+            _animTimer.Tick += delegate
+            {
+                double elapsed = (DateTime.UtcNow - _animStarted).TotalMilliseconds;
+                float t = (float)Math.Min(1.0, elapsed / Math.Max(1, _animDuration));
+                float eased = _animTo > _animFrom ? EaseInOut(t) : EaseOut(t);
+                _tuckProgress = _animFrom + (_animTo - _animFrom) * eased;
+                if (t >= 1f)
+                {
+                    _tuckProgress = _animTo;
+                    _animTimer.Stop();
+                }
                 Render();
             };
             _tip = new ToolTip();
@@ -128,7 +150,7 @@ namespace PhoneInput
             base.OnMouseEnter(e);
             _hover = true;
             _hideTimer.Stop();
-            _tucked = false;
+            if (_tuckProgress > 0f) AnimateTuck(false);
             Render();
             _hoverTimer.Stop();
             _hoverTimer.Start();
@@ -168,7 +190,8 @@ namespace PhoneInput
             {
                 return;
             }
-            _tucked = false;
+            _animTimer.Stop();
+            _tuckProgress = 0f;
             _pressed = true;
             _dragging = false;
             _dragStartCursor = Cursor.Position;
@@ -227,7 +250,7 @@ namespace PhoneInput
                 Capture = false;
             }
             Render();
-            ScheduleTuck();
+            if (!_hover) ScheduleTuck();
             if (wasClick && _openAction != null)
             {
                 _openAction();
@@ -236,7 +259,35 @@ namespace PhoneInput
 
         private void ScheduleTuck()
         {
-            if (_edge != DockStyle.None && !_tucked) _hideTimer.Start();
+            if (_edge != DockStyle.None && _tuckProgress < 0.99f) _hideTimer.Start();
+        }
+
+        private void AnimateTuck(bool tucked)
+        {
+            float target = tucked ? 1f : 0f;
+            if (Math.Abs(_tuckProgress - target) < 0.001f)
+            {
+                _animTimer.Stop();
+                _tuckProgress = target;
+                return;
+            }
+            _animFrom = _tuckProgress;
+            _animTo = target;
+            _animStarted = DateTime.UtcNow;
+            _animDuration = tucked ? TuckDuration : RevealDuration;
+            _animTimer.Stop();
+            _animTimer.Start();
+        }
+
+        private static float EaseOut(float t)
+        {
+            float u = 1f - t;
+            return 1f - u * u * u;
+        }
+
+        private static float EaseInOut(float t)
+        {
+            return t < 0.5f ? 4f * t * t * t : 1f - (float)Math.Pow(-2f * t + 2f, 3f) / 2f;
         }
 
         private void SnapToEdge(Rectangle area)
@@ -261,8 +312,9 @@ namespace PhoneInput
             if (_hideTimer == null) return;
             _hideTimer.Stop();
             _hoverTimer.Stop();
+            _animTimer.Stop();
             _hover = false;
-            _tucked = false;
+            _tuckProgress = 0f;
             if (Visible)
             {
                 Render();
@@ -317,12 +369,14 @@ namespace PhoneInput
                     float factor = surface.Width / LogicalSize;
                     g.ScaleTransform(factor, factor);
                     // Clip within this monitor instead of sliding an HWND onto its neighbour.
-                    if (_tucked)
+                    if (_tuckProgress > 0.001f && _edge != DockStyle.None)
                     {
-                        const float shift = LogicalBall - 10f;
+                        RectangleF bounds = VisualBounds();
                         bool horizontal = _edge == DockStyle.Left || _edge == DockStyle.Right;
+                        float extent = horizontal ? bounds.Width : bounds.Height;
+                        float shift = Math.Max(0f, extent - Peek) * _tuckProgress;
                         float direction = _edge == DockStyle.Left || _edge == DockStyle.Top ? -1f : 1f;
-                        g.SetClip(new RectangleF(LogicalMargin, LogicalMargin, LogicalBall, LogicalBall));
+                        g.SetClip(bounds);
                         g.TranslateTransform(horizontal ? direction * shift : 0, horizontal ? 0 : direction * shift);
                     }
                     DrawBall(g);
@@ -339,8 +393,20 @@ namespace PhoneInput
             }
         }
 
+        private RectangleF VisualBounds()
+        {
+            return _cat
+                ? new RectangleF(4f, 2f, 54f, 58f)
+                : new RectangleF(LogicalMargin, LogicalMargin, LogicalBall, LogicalBall);
+        }
+
         private void DrawBall(Graphics g)
         {
+            if (_cat)
+            {
+                DrawCat(g);
+                return;
+            }
             float center = LogicalSize / 2f;
             float radius = LogicalBall / 2f;
 
@@ -364,9 +430,7 @@ namespace PhoneInput
             {
                 g.FillEllipse(fill, ball);
             }
-            if (_tucked) return;
-            if (_cat) DrawCat(g);
-            else AppIcon.DrawGlyph(g, center, 1.15f);
+            AppIcon.DrawGlyph(g, center, 1.15f);
             Color status = _status == 1 ? Theme.Accent : _status == 2 ? Theme.Danger : Theme.TextTertiary;
             float dot = center + radius * .68f;
             Ui.FillCircle(g, Theme.OrbRing, dot, dot, 6f);
@@ -375,32 +439,50 @@ namespace PhoneInput
 
         private void DrawCat(Graphics g)
         {
-            using (GraphicsPath face = new GraphicsPath())
-            using (SolidBrush fur = new SolidBrush(Color.FromArgb(255, 249, 237)))
-            using (SolidBrush ginger = new SolidBrush(Color.FromArgb(245, 170, 89)))
-            using (Pen ink = new Pen(Color.FromArgb(49, 46, 59), 1.2f))
+            float scale = _pressed && !_dragging ? 1.24f : 1.30f;
+            GraphicsState state = g.Save();
+            try
             {
-                face.AddBezier(18, 30, 17, 16, 18, 15, 26, 22);
-                face.AddBezier(26, 22, 29, 21, 33, 21, 36, 22);
-                face.AddBezier(36, 22, 44, 15, 45, 16, 44, 30);
-                face.AddBezier(44, 30, 50, 47, 12, 47, 18, 30);
-                g.FillPath(fur, face);
+                g.TranslateTransform(LogicalSize / 2f, LogicalSize / 2f);
+                g.ScaleTransform(scale, scale);
+                g.TranslateTransform(-LogicalSize / 2f, -LogicalSize / 2f);
+                using (GraphicsPath face = new GraphicsPath())
                 using (GraphicsPath patch = new GraphicsPath())
+                using (LinearGradientBrush fur = new LinearGradientBrush(
+                    new RectangleF(14f, 12f, 34f, 42f), Color.FromArgb(255, 252, 243),
+                    Color.FromArgb(255, 224, 190), 90f))
+                using (SolidBrush ginger = new SolidBrush(Color.FromArgb(245, 170, 89)))
+                using (Pen ink = new Pen(Color.FromArgb(49, 46, 59), 1.2f))
+                using (Pen outline = new Pen(Color.FromArgb(76, 110, 78, 52), 1.1f))
                 {
+                    face.AddBezier(18, 30, 17, 16, 18, 15, 26, 22);
+                    face.AddBezier(26, 22, 29, 21, 33, 21, 36, 22);
+                    face.AddBezier(36, 22, 44, 15, 45, 16, 44, 30);
+                    face.AddBezier(44, 30, 50, 47, 12, 47, 18, 30);
+                    g.FillPath(fur, face);
+                    g.DrawPath(outline, face);
                     patch.AddBezier(18, 30, 17, 16, 18, 15, 26, 22);
                     patch.AddBezier(26, 22, 27, 21.6f, 29, 21.4f, 30, 21.3f);
                     patch.AddBezier(30, 21.3f, 28, 29, 22, 27, 18, 30);
                     g.FillPath(ginger, patch);
+                    ink.StartCap = ink.EndCap = LineCap.Round;
+                    for (float x = 25.5f; x <= 36.5f; x += 11f)
+                    {
+                        if (_hover) g.DrawArc(ink, x - 1.7f, 30f, 3.4f, 3.2f, 195, 150);
+                        else Ui.FillRounded(g, ink.Color, new RectangleF(x - 1.1f, 29.3f, 2.2f, 3.5f), 1.1f);
+                        Ui.FillCircle(g, Color.FromArgb(255, 183, 160), x < 31 ? 22f : 40f, 34f, 1.65f);
+                    }
+                    g.DrawBezier(ink, 28, 35, 29, 36.5f, 30.5f, 35.5f, 31, 34);
+                    g.DrawBezier(ink, 31, 34, 31.5f, 35.5f, 33, 36.5f, 34, 35);
+                    using (SolidBrush nose = new SolidBrush(Color.FromArgb(235, 143, 136)))
+                    {
+                        g.FillEllipse(nose, 30.1f, 33.1f, 1.8f, 1.3f);
+                    }
                 }
-                ink.StartCap = ink.EndCap = LineCap.Round;
-                for (float x = 25.5f; x <= 36.5f; x += 11f)
-                {
-                    if (_hover) g.DrawArc(ink, x - 1.7f, 30f, 3.4f, 3.2f, 195, 150);
-                    else Ui.FillRounded(g, ink.Color, new RectangleF(x - 1.1f, 29.3f, 2.2f, 3.5f), 1.1f);
-                    Ui.FillCircle(g, Color.FromArgb(255, 183, 160), x < 31 ? 22f : 40f, 34f, 1.65f);
-                }
-                g.DrawBezier(ink, 28, 35, 29, 36.5f, 30.5f, 35.5f, 31, 34);
-                g.DrawBezier(ink, 31, 34, 31.5f, 35.5f, 33, 36.5f, 34, 35);
+            }
+            finally
+            {
+                g.Restore(state);
             }
         }
 
@@ -410,6 +492,7 @@ namespace PhoneInput
             {
                 if (PopupMenu != null) PopupMenu.Dispose();
                 if (_hideTimer != null) _hideTimer.Dispose();
+                if (_animTimer != null) _animTimer.Dispose();
                 if (_hoverTimer != null)
                 {
                     _hoverTimer.Dispose();

@@ -215,12 +215,16 @@ namespace PhoneInput
             NativeMethods.RemoveWindowBorder(Handle);
             // Windows 11 rounds top-level popups with DWM anti-aliasing. Keep a
             // continuous rounded region only as the Windows 10 fallback.
-            if (Environment.OSVersion.Version.Build < 22000)
+            if (NativeMethods.WindowsBuild < 22000)
             {
                 using (GraphicsPath path = Ui.RoundRect(new RectangleF(0f, 0f, Width, Height), CornerRadius))
                 {
                     Region = new Region(path);
                 }
+            }
+            else
+            {
+                Region = null;
             }
         }
     }

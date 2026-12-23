@@ -43,7 +43,11 @@ namespace PhoneInput
 
         private static readonly string CatPreference = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "cat.enabled");
+        private static readonly string CloseExitPreference = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "close.exit");
         private bool _catEnabled = File.Exists(CatPreference);
+        private bool _closeToTray = !File.Exists(CloseExitPreference);
+        private bool _allowExit;
         private WindowRim _rim;
         private FloatingBallForm _ball;
         private List<NetworkOption> _networks = new List<NetworkOption>();
@@ -151,6 +155,17 @@ namespace PhoneInput
             base.WndProc(ref m);
         }
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!_allowExit && _closeToTray && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                HideToTray();
+                return;
+            }
+            base.OnFormClosing(e);
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             Cleanup();
@@ -222,7 +237,7 @@ namespace PhoneInput
                 if (Disposing || IsDisposed) return;
                 MessageBox.Show(this, "无法打开轻打界面，请检查 Microsoft Edge WebView2 运行时。\n\n" + ex.Message,
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Close();
+                ExitApplication();
             }
         }
 
@@ -270,7 +285,7 @@ namespace PhoneInput
                     HideToTray();
                     break;
                 case "close":
-                    Close();
+                    RequestCloseWindow();
                     break;
                 case "copy":
                     CopyLink();
@@ -715,6 +730,24 @@ namespace PhoneInput
             }
         }
 
+        private void RequestCloseWindow()
+        {
+            if (_closeToTray)
+            {
+                HideToTray();
+            }
+            else
+            {
+                ExitApplication();
+            }
+        }
+
+        private void ExitApplication()
+        {
+            _allowExit = true;
+            Close();
+        }
+
         private void RestoreFromTray()
         {
             if (!Visible)
@@ -767,12 +800,13 @@ namespace PhoneInput
             ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻打");
             exitItem.Tag = AppMenuRenderer.DangerTag;
             exitItem.ForeColor = Theme.MenuDanger;
-            exitItem.Click += delegate { Close(); };
+            exitItem.Click += delegate { ExitApplication(); };
 
             menu.Items.Add(openItem);
             menu.Items.Add(copyItem);
             menu.Items.Add(refreshItem);
             menu.Items.Add(BuildAppearanceMenu());
+            menu.Items.Add(BuildSettingsMenu());
             menu.Items.Add(ballItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(exitItem);
@@ -841,6 +875,46 @@ namespace PhoneInput
             return appearance;
         }
 
+        private ToolStripMenuItem BuildSettingsMenu()
+        {
+            ToolStripMenuItem settings = new ToolStripMenuItem("设置");
+            ContextMenuStrip choices = CreateStyledMenu();
+            choices.ShowCheckMargin = true;
+            ToolStripMenuItem trayItem = new ToolStripMenuItem("关闭按钮：最小化到托盘");
+            ToolStripMenuItem exitItem = new ToolStripMenuItem("关闭按钮：退出程序");
+            trayItem.Click += delegate { SetCloseBehavior(true); };
+            exitItem.Click += delegate { SetCloseBehavior(false); };
+            choices.Items.Add(trayItem);
+            choices.Items.Add(exitItem);
+            choices.Opening += delegate
+            {
+                trayItem.Checked = _closeToTray;
+                exitItem.Checked = !_closeToTray;
+            };
+            settings.DropDown = choices;
+            return settings;
+        }
+
+        private void SetCloseBehavior(bool toTray)
+        {
+            if (_closeToTray == toTray) return;
+            _closeToTray = toTray;
+            try
+            {
+                if (toTray)
+                {
+                    if (File.Exists(CloseExitPreference)) File.Delete(CloseExitPreference);
+                }
+                else
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(CloseExitPreference));
+                    File.WriteAllText(CloseExitPreference, string.Empty);
+                }
+            }
+            catch (IOException) { NotifyUser("关闭行为已切换，但无法保存偏好", true); }
+            catch (UnauthorizedAccessException) { NotifyUser("关闭行为已切换，但无法保存偏好", true); }
+        }
+
         private void SetAppearance(bool cat)
         {
             if (_catEnabled == cat) return;
@@ -884,12 +958,13 @@ namespace PhoneInput
             ToolStripMenuItem exitItem = new ToolStripMenuItem("退出轻打");
             exitItem.Tag = AppMenuRenderer.DangerTag;
             exitItem.ForeColor = Theme.MenuDanger;
-            exitItem.Click += delegate { Close(); };
+            exitItem.Click += delegate { ExitApplication(); };
 
             menu.Items.Add(openItem);
             menu.Items.Add(copyItem);
             menu.Items.Add(refreshItem);
             menu.Items.Add(BuildAppearanceMenu());
+            menu.Items.Add(BuildSettingsMenu());
             menu.Items.Add(hideItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(exitItem);

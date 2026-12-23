@@ -15,6 +15,40 @@ namespace PhoneInput
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct OSVERSIONINFOEX
+        {
+            public int Size;
+            public int Major;
+            public int Minor;
+            public int Build;
+            public int Platform;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string ServicePack;
+            public short ServicePackMajor;
+            public short ServicePackMinor;
+            public short SuiteMask;
+            public byte ProductType;
+            public byte Reserved;
+        }
+
+        [DllImport("ntdll.dll")]
+        private static extern int RtlGetVersion(ref OSVERSIONINFOEX version);
+
+        public static int WindowsBuild
+        {
+            get
+            {
+                try
+                {
+                    OSVERSIONINFOEX info = new OSVERSIONINFOEX { Size = Marshal.SizeOf(typeof(OSVERSIONINFOEX)) };
+                    if (RtlGetVersion(ref info) == 0) return info.Build;
+                }
+                catch (Exception) { }
+                return Environment.OSVersion.Version.Build;
+            }
+        }
+
         public static void RoundWindow(IntPtr handle)
         {
             // Windows 10 ignores this preference. Avoid aliased HRGN clipping there too.
