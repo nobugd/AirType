@@ -187,7 +187,10 @@ namespace PhoneInput
                     char c = normalized[index];
                     if (c == '\n')
                     {
-                        AddEnter(events);
+                        // A bare Enter submits/sends in chat inputs, which would
+                        // split multiline text into separate messages. Shift+Enter
+                        // inserts a line break without submitting.
+                        AddLineBreak(events);
                         index++;
                         units++;
                     }
@@ -389,12 +392,16 @@ namespace PhoneInput
             events.Add(CreateKey(0, value, NativeMethods.KEYEVENTF_UNICODE | NativeMethods.KEYEVENTF_KEYUP));
         }
 
-        private static void AddEnter(List<NativeMethods.INPUT> events)
+        private static void AddLineBreak(List<NativeMethods.INPUT> events)
         {
-            uint mapped = NativeMethods.MapVirtualKey(NativeMethods.VK_RETURN, 0);
-            ushort scan = mapped == 0 ? (ushort)0x1C : (ushort)mapped;
-            events.Add(CreateKey(NativeMethods.VK_RETURN, scan, 0));
-            events.Add(CreateKey(NativeMethods.VK_RETURN, scan, NativeMethods.KEYEVENTF_KEYUP));
+            uint mappedEnter = NativeMethods.MapVirtualKey(NativeMethods.VK_RETURN, 0);
+            ushort enterScan = mappedEnter == 0 ? (ushort)0x1C : (ushort)mappedEnter;
+            uint mappedShift = NativeMethods.MapVirtualKey(NativeMethods.VK_SHIFT, 0);
+            ushort shiftScan = mappedShift == 0 ? (ushort)0x2A : (ushort)mappedShift;
+            events.Add(CreateKey(NativeMethods.VK_SHIFT, shiftScan, 0));
+            events.Add(CreateKey(NativeMethods.VK_RETURN, enterScan, 0));
+            events.Add(CreateKey(NativeMethods.VK_RETURN, enterScan, NativeMethods.KEYEVENTF_KEYUP));
+            events.Add(CreateKey(NativeMethods.VK_SHIFT, shiftScan, NativeMethods.KEYEVENTF_KEYUP));
         }
 
         private static NativeMethods.INPUT CreateKey(ushort virtualKey, ushort scanCode, uint flags)

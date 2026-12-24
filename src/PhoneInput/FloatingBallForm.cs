@@ -169,6 +169,15 @@ namespace PhoneInput
         private const int SleepStartMs = 13300;
         private const float SideReveal = 42f;
         private const float VerticalReveal = 34f;
+        // Peek sprites are close-up art. Draw them at the same pixel scale as the
+        // normal pet head, and scale the reveal distance by the same factor so
+        // only half the head shows at rest.
+        private const float PeekSideSize = 60f;
+        private const float PeekBottomSize = 50f;
+        private const float PeekSideRevealMin = 36f;
+        private const float PeekSideRevealMax = 53f;
+        private const float PeekBottomRevealMin = 23f;
+        private const float PeekBottomRevealMax = 43f;
         private DateTime _nextPeekAt = DateTime.UtcNow.AddSeconds(4);
         private DateTime _peekStarted;
         private bool _peeking;
@@ -1906,11 +1915,12 @@ namespace PhoneInput
                 }
             }
 
-            // 侧面原图的前 56 列透明，需多露出一些才能看全耳朵。上下探头共用正面图。
-            float size = side ? 70f : 74f;
-            float minReveal = side ? SideReveal : VerticalReveal;
-            // 留出回弹和歪头的余量，防止侧面图的爪子脱离屏幕边缘。
-            float reveal = minReveal + ((side ? 62f : 64f) - minReveal) * amount;
+            // 探头帧是近景放大图，按与本体头部一致的像素比例绘制；露出距离
+            // 同比缩放，保持未探头时只露半个脑袋的观感，且不再放大头部。
+            float size = side ? PeekSideSize : PeekBottomSize;
+            float minReveal = side ? PeekSideRevealMin : PeekBottomRevealMin;
+            float maxReveal = side ? PeekSideRevealMax : PeekBottomRevealMax;
+            float reveal = minReveal + (maxReveal - minReveal) * amount;
             float half = size / 2f;
             GraphicsState state = g.Save();
             try
@@ -1974,7 +1984,7 @@ namespace PhoneInput
             }
 
             float height = 69f;
-            float width = side ? 64f : 68f;
+            float width = height * 192f / 208f;
             float minReveal = side ? SideReveal : VerticalReveal;
             float reveal = minReveal + ((side ? 62f : 64f) - minReveal) * amount;
             GraphicsState state = g.Save();

@@ -15,6 +15,7 @@ namespace PhoneInput
         public string Session;
         public string Text;
         public bool Stop;
+        public bool PressEnter;
     }
 
     internal sealed class SyncResult
@@ -470,6 +471,9 @@ namespace PhoneInput
                 string stopHeader;
                 bool stop = headers.TryGetValue("x-sync-stop", out stopHeader) &&
                     string.Equals(stopHeader, "1", StringComparison.Ordinal);
+                string enterHeader;
+                bool pressEnter = headers.TryGetValue("x-sync-enter", out enterHeader) &&
+                    string.Equals(enterHeader, "1", StringComparison.Ordinal);
                 if (!stop && string.IsNullOrEmpty(session))
                 {
                     SendApiError(stream, 400, "同步会话无效，请重新切换实时同步。");
@@ -504,7 +508,8 @@ namespace PhoneInput
                     {
                         Session = session ?? string.Empty,
                         Text = text,
-                        Stop = stop
+                        Stop = stop,
+                        PressEnter = pressEnter
                     });
                 }
                 catch

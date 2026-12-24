@@ -920,7 +920,20 @@ namespace PhoneInput
             {
                 lock (_syncGate)
                 {
-                    _liveSync.Reset();
+                    // The phone sends its final text with the stop request so
+                    // the PC input receives the complete text before the session
+                    // ends, without racing a separate sync request.
+                    if (!string.IsNullOrEmpty(request.Session) && request.Text.Length > 0)
+                    {
+                        _liveSync.Apply(new SyncRequest
+                        {
+                            Session = request.Session,
+                            Text = request.Text,
+                            Stop = false,
+                            PressEnter = false
+                        });
+                    }
+                    _liveSync.Stop(request.Session);
                 }
                 return SyncResult.Success();
             }
