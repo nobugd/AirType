@@ -10,6 +10,8 @@
 | 小红书 | `assets/out/cover-xhs-3x4.png` | 1080×1440 | 自定义封面 |
 | 小红书 | `assets/out/cover-xhs-3x4-alt.png` | 1080×1440 | 备用封面（疑问句钩子版） |
 
+> **仓库说明**：上表的 `assets/out/...` 是本地生成产物，已在 `promo/.gitignore` 中忽略，按 [§5 重新生成](#5-重新生成) 即可得到；已入库、README 实际引用的是 `docs/media/airtype-promo-x-16x9.mp4`（约 7 MB 压缩副本）、`docs/images/airtype-promo-x-16x9-preview.gif` 与 `docs/images/airtype-promo-x-16x9-cover.jpg`。
+
 > 两个视频共用一套原创配乐（90 BPM，D 大调，程序合成，无第三方版权素材）。BGM 已混入成片；不需要额外加音乐。
 
 ### 成片结构
@@ -252,3 +254,5 @@ node make-readme-assets.mjs
 
 - 工程源码：`promo/index.html`、`promo/style.css`、`promo/timeline.js`、`promo/render.mjs`、`promo/make-audio.mjs`、`promo/mux.mjs`。
 - 所有画面由同一套 DOM/CSS 时间线逐帧截图，帧率稳定、无录屏掉帧；改文案或配色后直接重跑即可。
+- 渲染前请先把 `NotoSansSC-VF.ttf`、`NotoSerifSC-VF.ttf` 放入 `promo/assets/fonts/` 并分别命名为 `AirSans.ttf`、`AirSerif.ttf`（字体文件体积较大，已忽略，不入库）。
+- `promo/assets/out/` 与 `promo/assets/audio/*.wav` 为可重新生成的产物，同样已忽略；仅 `docs/` 下的 README 发布副本随仓库分发。
