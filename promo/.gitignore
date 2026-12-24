@@ -1,0 +1,4 @@
+node_modules/
+assets/fonts/
+assets/out/
+assets/audio/*.wav

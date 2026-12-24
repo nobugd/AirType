@@ -1,0 +1,22 @@
+{
+  "fps": 30,
+  "bpm": 90,
+  "landscape": {
+    "width": 1920,
+    "height": 1080,
+    "beats": [0, 7, 14, 21, 34, 43, 50, 57, 66],
+    "duration": 44,
+    "out": "assets/out/airtype-promo-x-16x9.mp4",
+    "video": "assets/out/airtype-promo-x-16x9.video.mp4",
+    "audio": "assets/audio/x-44s.wav"
+  },
+  "portrait": {
+    "width": 1080,
+    "height": 1440,
+    "beats": [0, 6, 13, 20, 31, 39, 46, 53, 60],
+    "duration": 40,
+    "out": "assets/out/airtype-promo-xhs-3x4.mp4",
+    "video": "assets/out/airtype-promo-xhs-3x4.video.mp4",
+    "audio": "assets/audio/xhs-40s.wav"
+  }
+}
