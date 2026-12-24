@@ -73,6 +73,10 @@ namespace PhoneInput
                 {
                     return SyncResult.Success();
                 }
+                if (!InputFocusProbe.IsEditableForeground(current.Foreground))
+                {
+                    return SyncResult.Failure(422, "电脑当前没有选中输入框。请先在电脑上点一下要输入的地方，再开始实时同步。");
+                }
                 _session = request.Session;
                 _target = current;
                 _lastText = string.Empty;
@@ -81,6 +85,11 @@ namespace PhoneInput
             {
                 Reset();
                 return SyncResult.EndedWith("电脑输入框已失焦，实时同步已结束。");
+            }
+
+            if (request.PressEnter && !InputFocusProbe.IsEditableForeground(current.Foreground))
+            {
+                return SyncResult.Failure(422, "电脑当前没有选中输入框，文字未发送并已保留在手机上。请先在电脑上点一下要输入的地方，再发送。");
             }
 
             string previous = _lastText;

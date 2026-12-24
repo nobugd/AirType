@@ -40,8 +40,69 @@ namespace PhoneInput
         private readonly Font _fMenuBold;
 
         private WebView2 _webView;
+        private StartupSplash _splash;
         private bool _webReady;
         private string _webHtml;
+
+        private sealed class StartupSplash : Control
+        {
+            private readonly string _family;
+            private readonly Icon _icon;
+            private readonly float _scale;
+
+            public StartupSplash(bool appleTheme, string family, Icon icon, float scale)
+            {
+                _family = family;
+                _icon = icon;
+                _scale = scale;
+                Dock = DockStyle.Fill;
+                TabStop = false;
+                BackColor = appleTheme ? Color.FromArgb(245, 245, 247) : Theme.Backdrop;
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                    ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                Graphics g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                int w = ClientSize.Width;
+                int h = ClientSize.Height;
+                int iconSize = Math.Max(40, (int)Math.Round(56f * _scale));
+                int centerY = h / 2 - (int)Math.Round(34f * _scale);
+                if (_icon != null)
+                {
+                    try
+                    {
+                        using (Bitmap icon = _icon.ToBitmap())
+                        {
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            g.DrawImage(icon, new Rectangle((w - iconSize) / 2, centerY - iconSize / 2, iconSize, iconSize));
+                        }
+                    }
+                    catch (Exception) { }
+                }
+
+                using (Font title = new Font(_family, 15f, FontStyle.Bold, GraphicsUnit.Point))
+                using (Font sub = new Font(_family, 10f, FontStyle.Regular, GraphicsUnit.Point))
+                using (SolidBrush primary = new SolidBrush(Theme.TextPrimary))
+                using (SolidBrush muted = new SolidBrush(Theme.TextTertiary))
+                using (StringFormat format = new StringFormat
+                {
+                    Alignment = StringAlignment.Center,
+                    LineAlignment = StringAlignment.Center
+                })
+                {
+                    float top = centerY + iconSize / 2f + 16f * _scale;
+                    g.DrawString("轻语 AirType", title, primary,
+                        new RectangleF(0, top, w, 30f * _scale), format);
+                    g.DrawString("正在启动…", sub, muted,
+                        new RectangleF(0, top + 32f * _scale, w, 24f * _scale), format);
+                }
+            }
+        }
 
         private static readonly string CatPreference = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "cat.enabled");
@@ -56,6 +117,7 @@ namespace PhoneInput
         private bool _closeToTray = !File.Exists(CloseExitPreference);
         private bool _allowExit;
         private WindowRim _rim;
+        private bool _rimReady;
         private FloatingBallForm _ball;
         private List<NetworkOption> _networks = new List<NetworkOption>();
         private NetworkOption _currentNetwork;
@@ -75,6 +137,10 @@ namespace PhoneInput
 
         private bool _cleaned;
         private System.Windows.Forms.Timer _connectionTimer;
+        private System.Windows.Forms.Timer _rimTimer;
+        private System.Windows.Forms.Timer _postPageTimer;
+        private System.Windows.Forms.Timer _ballDelayTimer;
+        private bool _postPageStartupScheduled;
         private bool _phoneConnected;
         private bool _settingsPanelPending;
 
@@ -163,18 +229,48 @@ namespace PhoneInput
             };
 
             _webHtml = BuildWebHtml();
+            _splash = new StartupSplash(_appleTheme, _uiFamily, _formIcon, _scale);
+            Controls.Add(_splash);
+            _splash.BringToFront();
+        }
+
+        private void SyncRimVisibility()
+        {
+            if (_rim == null || _rim.IsDisposed || !_rimReady)
+            {
+                return;
+            }
+            if (Visible)
+            {
+                if (!_rim.Visible)
+                {
+                    _rim.Show(this);
+                }
+            }
+            else if (_rim.Visible)
+            {
+                _rim.Visible = false;
+            }
         }
 
         protected override void OnLocationChanged(EventArgs e)
         {
             base.OnLocationChanged(e);
-            if (_rim != null) _rim.Follow(this);
+            if (_rim != null && _rimReady) _rim.Follow(this);
         }
 
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
-            if (_rim != null) _rim.Visible = Visible;
+            SyncRimVisibility();
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            // Kick off the WebView2 runtime before anything else so its cold
+            // start overlaps with the window chrome and local service startup.
+            InitializeWebViewAsync();
         }
 
         protected override void OnShown(EventArgs e)
@@ -182,15 +278,77 @@ namespace PhoneInput
             base.OnShown(e);
             _rim = new WindowRim();
             _rim.SetTheme(_appleTheme);
-            _rim.Show(this);
-            _rim.Draw(this, _scale);
-            EnsureBall();
-            StartService();
+            // Defer the heavy supersampled shadow/rim render one turn so the
+            // splash paints immediately instead of waiting ~100ms behind it.
+            // The rim is shown only after its first draw so an uninitialized
+            // 300x300 layered window can never flash.
+            _rimTimer = new System.Windows.Forms.Timer();
+            _rimTimer.Interval = 30;
+            _rimTimer.Tick += delegate(object sender, EventArgs ev)
+            {
+                if (_rimTimer != null)
+                {
+                    _rimTimer.Stop();
+                    _rimTimer.Dispose();
+                    _rimTimer = null;
+                }
+                if (!IsDisposed && !Disposing && _rim != null && !_rim.IsDisposed)
+                {
+                    _rim.Draw(this, _scale);
+                    _rimReady = true;
+                    SyncRimVisibility();
+                }
+            };
+            _rimTimer.Start();
             if (_connectionTimer != null)
             {
                 _connectionTimer.Start();
             }
-            InitializeWebViewAsync();
+        }
+
+        private void SchedulePostPageStartup()
+        {
+            if (_postPageStartupScheduled || IsDisposed || Disposing)
+            {
+                return;
+            }
+            _postPageStartupScheduled = true;
+            // The page shell is already on screen: give it one paint turn, then
+            // build the QR/state, and only later create the floating ball.
+            _postPageTimer = new System.Windows.Forms.Timer();
+            _postPageTimer.Interval = 50;
+            _postPageTimer.Tick += delegate(object sender, EventArgs e)
+            {
+                if (_postPageTimer != null)
+                {
+                    _postPageTimer.Stop();
+                    _postPageTimer.Dispose();
+                    _postPageTimer = null;
+                }
+                if (IsDisposed || Disposing)
+                {
+                    return;
+                }
+                StartService();
+                _ballDelayTimer = new System.Windows.Forms.Timer();
+                _ballDelayTimer.Interval = 220;
+                _ballDelayTimer.Tick += delegate(object sender2, EventArgs e2)
+                {
+                    if (_ballDelayTimer != null)
+                    {
+                        _ballDelayTimer.Stop();
+                        _ballDelayTimer.Dispose();
+                        _ballDelayTimer = null;
+                    }
+                    if (IsDisposed || Disposing)
+                    {
+                        return;
+                    }
+                    EnsureBall();
+                };
+                _ballDelayTimer.Start();
+            };
+            _postPageTimer.Start();
         }
 
         protected override void WndProc(ref Message m)
@@ -201,7 +359,7 @@ namespace PhoneInput
                 _scale = (m.WParam.ToInt32() & 0xffff) / 96f;
                 base.WndProc(ref m);
                 Bounds = new Rectangle(origin, WindowSize(Screen.FromPoint(origin).WorkingArea));
-                if (_rim != null) _rim.Draw(this, _scale);
+                if (_rim != null && _rimReady) _rim.Draw(this, _scale);
                 return;
             }
             if (m.Msg == Program.ShowWindowMessage)
@@ -253,6 +411,10 @@ namespace PhoneInput
                 view.DefaultBackgroundColor = _appleTheme ? Color.FromArgb(245, 245, 247) : Theme.Backdrop;
                 Controls.Add(view);
                 _webView = view;
+                if (_splash != null && !_splash.IsDisposed)
+                {
+                    _splash.BringToFront();
+                }
 
                 await view.EnsureCoreWebView2Async(environment);
                 if (IsDisposed || Disposing)
@@ -285,6 +447,8 @@ namespace PhoneInput
                     }
                     _webReady = true;
                     PushState();
+                    HideSplash();
+                    SchedulePostPageStartup();
                 };
 
                 core.NavigateToString(_webHtml);
@@ -335,7 +499,10 @@ namespace PhoneInput
             switch (action)
             {
                 case "ready":
+                    _webReady = true;
                     PushState();
+                    HideSplash();
+                    SchedulePostPageStartup();
                     break;
                 case "drag":
                     BeginWindowDrag();
@@ -918,6 +1085,7 @@ namespace PhoneInput
             }
             if (request.Stop)
             {
+                SyncResult finalResult = null;
                 lock (_syncGate)
                 {
                     // The phone sends its final text with the stop request so
@@ -925,7 +1093,7 @@ namespace PhoneInput
                     // ends, without racing a separate sync request.
                     if (!string.IsNullOrEmpty(request.Session) && request.Text.Length > 0)
                     {
-                        _liveSync.Apply(new SyncRequest
+                        finalResult = _liveSync.Apply(new SyncRequest
                         {
                             Session = request.Session,
                             Text = request.Text,
@@ -934,6 +1102,14 @@ namespace PhoneInput
                         });
                     }
                     _liveSync.Stop(request.Session);
+                }
+                if (finalResult != null && !finalResult.Succeeded)
+                {
+                    return finalResult;
+                }
+                if (finalResult != null && finalResult.Ended)
+                {
+                    return SyncResult.Failure(422, finalResult.Error ?? "电脑输入框已失焦，文字未发送并已保留在手机上。");
                 }
                 return SyncResult.Success();
             }
@@ -1571,24 +1747,35 @@ namespace PhoneInput
         private static string PickUIFamily()
         {
             string[] preferred = new string[] { "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "Noto Sans SC" };
-            try
+            for (int p = 0; p < preferred.Length; p++)
             {
-                using (System.Drawing.Text.InstalledFontCollection installed = new System.Drawing.Text.InstalledFontCollection())
+                try
                 {
-                    for (int p = 0; p < preferred.Length; p++)
+                    using (FontFamily family = new FontFamily(preferred[p]))
                     {
-                        for (int i = 0; i < installed.Families.Length; i++)
-                        {
-                            if (string.Equals(installed.Families[i].Name, preferred[p], StringComparison.OrdinalIgnoreCase))
-                            {
-                                return preferred[p];
-                            }
-                        }
+                        return family.Name;
                     }
                 }
+                catch (Exception) { }
+            }
+            return SystemFonts.MessageBoxFont != null ? SystemFonts.MessageBoxFont.FontFamily.Name : "Segoe UI";
+        }
+
+        private void HideSplash()
+        {
+            if (_splash == null)
+            {
+                return;
+            }
+            StartupSplash splash = _splash;
+            _splash = null;
+            try
+            {
+                splash.Visible = false;
+                Controls.Remove(splash);
+                splash.Dispose();
             }
             catch (Exception) { }
-            return "Segoe UI";
         }
 
         private void Cleanup()
@@ -1600,12 +1787,32 @@ namespace PhoneInput
             _cleaned = true;
             _webReady = false;
             _settingsPanelPending = false;
+            HideSplash();
+            if (_rimTimer != null)
+            {
+                try { _rimTimer.Stop(); } catch (Exception) { }
+                try { _rimTimer.Dispose(); } catch (Exception) { }
+                _rimTimer = null;
+            }
+            if (_postPageTimer != null)
+            {
+                try { _postPageTimer.Stop(); } catch (Exception) { }
+                try { _postPageTimer.Dispose(); } catch (Exception) { }
+                _postPageTimer = null;
+            }
+            if (_ballDelayTimer != null)
+            {
+                try { _ballDelayTimer.Stop(); } catch (Exception) { }
+                try { _ballDelayTimer.Dispose(); } catch (Exception) { }
+                _ballDelayTimer = null;
+            }
             if (_connectionTimer != null)
             {
                 try { _connectionTimer.Stop(); } catch (Exception) { }
                 try { _connectionTimer.Dispose(); } catch (Exception) { }
                 _connectionTimer = null;
             }
+            _rimReady = false;
             if (_rim != null)
             {
                 _rim.Dispose();

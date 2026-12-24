@@ -54,6 +54,8 @@
   var syncInFlight = false;
   var syncDirty = false;
   var syncSendPending = false;
+  var syncStopPending = false;
+  var liveStopping = false;
   var syncTimer = 0;
   var syncHeartbeat = 0;
   var syncComposing = false;
@@ -822,7 +824,7 @@
     }).catch(function () {});
   }
 
-  function stopLiveMode(message, kind, clearInput, finalText) {
+  function stopLiveMode(message, kind, clearInput, finalText, skipStopRequest) {
     if (!liveMode) return;
     var session = syncSession;
     liveMode = false;
@@ -830,6 +832,8 @@
     clearSyncTimers();
     syncInFlight = false;
     syncSendPending = false;
+    syncStopPending = false;
+    liveStopping = false;
     syncStarted = false;
     syncLastSent = '';
     syncDirty = false;
@@ -841,7 +845,7 @@
     }
     refreshUi();
     if (sheetOpen) closeModeSheet(true);
-    if (session) sendSyncStop(session, finalText);
+    if (session && !skipStopRequest) sendSyncStop(session, finalText);
     if (message) {
       setNotice(message, kind || '');
     } else if (!kind) {
@@ -852,9 +856,86 @@
   // Leaving live sync while its text already sits in the PC input must not
   // leave a copy on the phone: sending that copy again would duplicate it.
   function leaveLiveMode() {
+    if (!liveMode || liveStopping) return;
     var text = textarea.value;
     var mirrored = (syncStarted || syncInFlight) && text.length > 0;
-    stopLiveMode(mirrored ? '已停止实时同步，文字已留在电脑输入框。' : STOP_NOTICE, '', mirrored, mirrored ? text : '');
+    if (!mirrored) {
+      stopLiveMode(STOP_NOTICE, '', false, '');
+      return;
+    }
+    liveStopping = true;
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = 0;
+    }
+    if (syncInFlight) {
+      syncStopPending = true;
+      return;
+    }
+    flushLiveStop();
+  }
+
+  function flushLiveStop() {
+    if (!liveMode || syncInFlight || syncComposing) return;
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = 0;
+    }
+    var epoch = syncEpoch;
+    var session = syncSession;
+    var sentValue = textarea.value;
+    syncInFlight = true;
+    syncDirty = false;
+
+    fetch('/api/sync', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=UTF-8',
+        'X-Token': token,
+        'X-Sync-Session': session,
+        'X-Sync-Stop': '1'
+      },
+      body: sentValue,
+      cache: 'no-store'
+    }).then(async function (response) {
+      var data = await readJson(response);
+      if (epoch !== syncEpoch || !liveMode) return;
+
+      if (response.status === 401) {
+        stopLiveMode('', '');
+        showExpired();
+        return;
+      }
+      if (response.ok && data && data.ok) {
+        setConn('online');
+        var remaining = '';
+        if (textarea.value === sentValue) {
+          remaining = '';
+        } else if (textarea.value.indexOf(sentValue) === 0) {
+          remaining = textarea.value.slice(sentValue.length);
+        } else {
+          remaining = textarea.value;
+        }
+        textarea.value = remaining;
+        stopLiveMode(remaining
+          ? '已停止实时同步，已同步文字留在电脑输入框。'
+          : '已停止实时同步，文字已留在电脑输入框。', '', false, '', true);
+      } else {
+        setConn('online');
+        haptic(12);
+        var error = (data && data.error) || '实时同步失败，请再试一次。';
+        stopLiveMode(error + ' 手机输入框已保留。', 'error', false, '', true);
+      }
+    }).catch(function () {
+      if (epoch !== syncEpoch || !liveMode) return;
+      setConn('offline');
+      haptic(12);
+      stopLiveMode(OFFLINE_MSG + ' 手机输入框已保留。', 'error', false, '', true);
+    }).finally(function () {
+      if (epoch !== syncEpoch) return;
+      syncInFlight = false;
+      liveStopping = false;
+    });
   }
 
   function startSyncHeartbeat() {
@@ -876,7 +957,7 @@
   }
 
   function flushSync(force) {
-    if (!liveMode || syncInFlight || syncComposing) return;
+    if (!liveMode || liveStopping || syncInFlight || syncComposing) return;
     var value = textarea.value;
     if (value.length === 0 && syncLastSent.length === 0) return;
     if (!force && syncStarted && value === syncLastSent) return;
@@ -943,7 +1024,10 @@
     }).finally(function () {
       if (epoch !== syncEpoch) return;
       syncInFlight = false;
-      if (liveMode && syncSendPending) {
+      if (liveMode && syncStopPending) {
+        syncStopPending = false;
+        flushLiveStop();
+      } else if (liveMode && syncSendPending) {
         syncSendPending = false;
         flushLiveSend();
       } else if (liveMode && syncDirty) {
@@ -953,7 +1037,7 @@
   }
 
   function requestLiveSend() {
-    if (!liveMode || syncComposing) {
+    if (!liveMode || liveStopping || syncComposing) {
       focusEl(textarea);
       return;
     }
@@ -973,7 +1057,7 @@
   }
 
   function flushLiveSend() {
-    if (!liveMode || syncInFlight || syncComposing) return;
+    if (!liveMode || liveStopping || syncInFlight || syncComposing) return;
     var value = textarea.value;
     if (value.trim().length === 0) {
       focusEl(textarea);
@@ -1052,7 +1136,10 @@
     }).finally(function () {
       if (epoch !== syncEpoch) return;
       syncInFlight = false;
-      if (liveMode && syncSendPending) {
+      if (liveMode && syncStopPending) {
+        syncStopPending = false;
+        flushLiveStop();
+      } else if (liveMode && syncSendPending) {
         syncSendPending = false;
         flushLiveSend();
       } else if (liveMode && syncDirty) {
@@ -1073,6 +1160,8 @@
     syncInFlight = false;
     syncDirty = false;
     syncSendPending = false;
+    syncStopPending = false;
+    liveStopping = false;
     clearSyncTimers();
     refreshUi();
     if (textarea.value.length > 0) {

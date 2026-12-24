@@ -164,6 +164,8 @@ try {
             '/r:System.Core.dll',
             '/r:System.Drawing.dll',
             '/r:System.Windows.Forms.dll',
+            "/r:$(Join-Path (Split-Path -Parent $csc) 'WPF\UIAutomationClient.dll')",
+            "/r:$(Join-Path (Split-Path -Parent $csc) 'WPF\UIAutomationTypes.dll')",
             "/r:$(Join-Path $root 'QRCoder.dll')",
             "/r:$(Join-Path $webViewDir 'Microsoft.Web.WebView2.Core.dll')",
             "/r:$(Join-Path $webViewDir 'Microsoft.Web.WebView2.WinForms.dll')"

@@ -159,11 +159,12 @@ namespace PhoneInput
             ForegroundKind foreground = InspectForeground();
             if (foreground == ForegroundKind.OwnApp)
             {
-                return InjectResult.Failure("电脑上的光标还在轻语窗口里。请先在电脑上点一下要输入的地方，再发送。");
+                return InjectResult.Failure("电脑上的光标还在轻语窗口里，文字未发送并已保留在手机上。请先在电脑上点一下要输入的地方，再发送。");
             }
-            if (foreground == ForegroundKind.NoInput)
+            if (foreground == ForegroundKind.NoInput ||
+                !InputFocusProbe.IsEditableForeground(NativeMethods.GetForegroundWindow()))
             {
-                return InjectResult.Failure("电脑当前没有选中输入框。请先在电脑上点一下要输入的地方，再发送。");
+                return InjectResult.Failure("电脑当前没有选中输入框，文字未发送并已保留在手机上。请先在电脑上点一下要输入的地方，再发送。");
             }
 
             return TypeRaw(text);
