@@ -31,6 +31,7 @@
   powershell -ExecutionPolicy Bypass -File .\build.ps1                 # 同时构建完整版和精简版
   powershell -ExecutionPolicy Bypass -File .\build.ps1 -Edition Full   # 只构建完整版
   powershell -ExecutionPolicy Bypass -File .\build.ps1 -Edition Lite   # 只构建精简版
+  powershell -ExecutionPolicy Bypass -File .\build.ps1 -SingleFile     # 额外构建单文件版（dist-single\*.exe，仅需发送一个文件）
 
 注意：构建前请先退出正在运行的轻语（托盘 / 悬浮球右键“退出轻语”），
       否则 dist 下的文件被占用会导致复制或覆盖失败。
@@ -38,7 +39,8 @@
 [CmdletBinding()]
 param(
     [ValidateSet('All', 'Full', 'Lite')]
-    [string]$Edition = 'All'
+    [string]$Edition = 'All',
+    [switch]$SingleFile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -190,6 +192,78 @@ try {
     }
     if ($Edition -eq 'Lite' -or $Edition -eq 'All') {
         Build-Edition -Label '精简版' -OutputName 'AirType-Lite.exe' -IsLite $true
+    }
+
+    if ($SingleFile) {
+        $versionMatch = [regex]::Match((Get-Content -LiteralPath (Join-Path $sourceDir 'AssemblyInfo.cs') -Raw), 'AssemblyInformationalVersion\("([^"]+)"\)')
+        $version = if ($versionMatch.Success) { $versionMatch.Groups[1].Value } else { 'dev' }
+        $distSingle = Join-Path $root 'dist-single'
+        New-Item -ItemType Directory -Force -Path $distSingle | Out-Null
+        $launcher = Join-Path $root 'tools\SingleFileLauncher.cs'
+
+        function Build-SingleFileEdition {
+            param(
+                [string]$Label,
+                [string]$ExeName,
+                [string]$OutName
+            )
+
+            $stage = Join-Path $distSingle ('.stage-' + $OutName)
+            $zip = Join-Path $distSingle ('.payload-' + $OutName + '.zip')
+            if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+            New-Item -ItemType Directory -Force -Path $stage | Out-Null
+            $files = @(
+                $ExeName,
+                'Microsoft.Web.WebView2.Core.dll',
+                'Microsoft.Web.WebView2.WinForms.dll',
+                'QRCoder.dll',
+                'WebView2Loader.dll',
+                'QRCoder.LICENSE.txt',
+                'WebView2.LICENSE.txt'
+            )
+            foreach ($file in $files) {
+                Copy-Item -LiteralPath (Join-Path $dist $file) -Destination $stage -Force
+            }
+            if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+            Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+
+            $out = Join-Path $distSingle $OutName
+            if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }
+            $singleArgs = @(
+                '/nologo',
+                '/target:winexe',
+                '/platform:anycpu',
+                '/optimize+',
+                '/debug-',
+                '/codepage:65001',
+                "/out:$out"
+            )
+            if (Test-Path -LiteralPath $icon) { $singleArgs += "/win32icon:$icon" }
+            $singleArgs += @(
+                '/r:System.dll',
+                '/r:System.Core.dll',
+                '/r:System.Windows.Forms.dll',
+                '/r:System.IO.Compression.dll',
+                '/r:System.IO.Compression.FileSystem.dll',
+                "/resource:$zip,PhoneInput.Payload.zip",
+                $launcher
+            )
+            & $csc @singleArgs
+            if ($LASTEXITCODE -ne 0) {
+                throw "编译失败：$Label 单文件版（csc 退出码 $LASTEXITCODE）。"
+            }
+            Remove-Item -LiteralPath $stage -Recurse -Force
+            Remove-Item -LiteralPath $zip -Force
+            $exe = Get-Item -LiteralPath $out
+            Write-Host ("构建成功：{0}单文件版 - {1} ({2:N0} 字节)" -f $Label, $exe.FullName, $exe.Length)
+        }
+
+        if ($Edition -eq 'Full' -or $Edition -eq 'All') {
+            Build-SingleFileEdition -Label '完整版' -ExeName 'AirType.exe' -OutName ("AirType-v$version-Single.exe")
+        }
+        if ($Edition -eq 'Lite' -or $Edition -eq 'All') {
+            Build-SingleFileEdition -Label '精简版' -ExeName 'AirType-Lite.exe' -OutName ("AirType-Lite-v$version-Single.exe")
+        }
     }
 
     Write-Host ("输出目录：{0}" -f $dist)

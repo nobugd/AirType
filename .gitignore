@@ -6,6 +6,9 @@
 bin/
 obj/
 
+# 单文件构建产物
+dist-single/
+
 # 编辑器 / 工具缓存
 .vs/
 *.user
