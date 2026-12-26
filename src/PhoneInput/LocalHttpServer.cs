@@ -12,32 +12,66 @@ namespace PhoneInput
 {
     internal sealed class SyncRequest
     {
+        public string Id;
         public string Session;
+        public string Action;
         public string Text;
-        public bool Stop;
-        public bool PressEnter;
+        public int Version;
+        public int Prefix;
+        public int Suffix;
+
+        public static SyncRequest Parse(bool live, Dictionary<string, string> headers, byte[] body)
+        {
+            SyncRequest request = new SyncRequest();
+            string enter;
+            if (!headers.TryGetValue("x-request-id", out request.Id) ||
+                string.IsNullOrWhiteSpace(request.Id) || request.Id.Length > 80) return null;
+            request.Action = headers.TryGetValue("x-press-enter", out enter) && enter == "1" ? "enter" : "send";
+            if (live)
+            {
+                if (!headers.TryGetValue("x-sync-session", out request.Session) ||
+                    string.IsNullOrWhiteSpace(request.Session) || request.Session.Length > 80 ||
+                    !headers.TryGetValue("x-sync-action", out request.Action) ||
+                    !ReadNumber(headers, "x-sync-version", out request.Version) ||
+                    !ReadNumber(headers, "x-sync-prefix", out request.Prefix) ||
+                    !ReadNumber(headers, "x-sync-suffix", out request.Suffix)) return null;
+                switch (request.Action)
+                {
+                    case "check": case "abort":
+                        if (body.Length != 0 || request.Prefix != 0 || request.Suffix != 0) return null;
+                        break;
+                    case "update": case "enter": case "stop": break;
+                    default: return null;
+                }
+            }
+            try { request.Text = new UTF8Encoding(false, true).GetString(body); }
+            catch (DecoderFallbackException) { return null; }
+            return request;
+        }
+
+        private static bool ReadNumber(Dictionary<string, string> headers, string name, out int value)
+        {
+            value = 0;
+            string raw;
+            return headers.TryGetValue(name, out raw) &&
+                int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+        }
     }
 
     internal sealed class SyncResult
     {
-        public bool Succeeded;
-        public bool Ended;
         public int Status;
         public string Error;
+        public int Version;
 
-        public static SyncResult Success()
+        public static SyncResult Success(int version)
         {
-            return new SyncResult { Succeeded = true, Status = 200 };
-        }
-
-        public static SyncResult EndedWith(string error)
-        {
-            return new SyncResult { Succeeded = true, Ended = true, Status = 200, Error = error };
+            return new SyncResult { Status = 200, Version = version };
         }
 
         public static SyncResult Failure(int status, string error)
         {
-            return new SyncResult { Succeeded = false, Status = status, Error = error };
+            return new SyncResult { Status = status, Error = error };
         }
     }
 
@@ -54,19 +88,16 @@ namespace PhoneInput
         private readonly TcpListener _listener;
         private readonly Thread _acceptThread;
         private readonly Func<string> _tokenProvider;
-        private readonly Func<string, bool, SendResult> _sendHandler;
-        private readonly Func<SyncRequest, SyncResult> _syncHandler;
+        private readonly LiveSyncSession _input;
         private readonly int _port;
         private volatile bool _disposed;
         private int _activeClients;
         private long _lastClientActivityTimestamp = -1;
 
-        public LocalHttpServer(int preferredPort, Func<string> tokenProvider, Func<string, bool, SendResult> sendHandler,
-            Func<SyncRequest, SyncResult> syncHandler)
+        public LocalHttpServer(int preferredPort, Func<string> tokenProvider, Action<string> onCompleted, IPAddress bindAddress = null)
         {
             _tokenProvider = tokenProvider;
-            _sendHandler = sendHandler;
-            _syncHandler = syncHandler;
+            _input = new LiveSyncSession(tokenProvider, onCompleted);
 
             TcpListener listener = null;
             int chosenPort = 0;
@@ -77,7 +108,7 @@ namespace PhoneInput
                 TcpListener candidate = null;
                 try
                 {
-                    candidate = new TcpListener(IPAddress.Any, candidatePort);
+                    candidate = new TcpListener(bindAddress ?? IPAddress.Any, candidatePort);
                     candidate.Start();
                     listener = candidate;
                     chosenPort = ((IPEndPoint)candidate.LocalEndpoint).Port;
@@ -390,151 +421,42 @@ namespace PhoneInput
                 string pingToken;
                 headers.TryGetValue("x-token", out pingToken);
                 MarkClientActivity(pingToken);
-                SendJson(stream, 200, "{\"ok\":true}");
+                bool ready = false;
+                if (headers.ContainsKey("x-check-focus"))
+                {
+                    try { ready = TextInjector.VerifyTarget(TextInjector.CaptureFocus(), true); }
+                    catch { /* A failed preview must not mark the phone offline. */ }
+                }
+                SendJson(stream, 200, ready ? "{\"ok\":true,\"ready\":true}" : "{\"ok\":true,\"ready\":false}");
                 return;
             }
 
-            if (path == "/api/send")
+            if (path == "/api/send" || path == "/api/sync")
             {
                 if (!isPost) { SendApiError(stream, 405, "请求方法不支持。"); return; }
-                if (!IsAuthorized(headers)) { SendApiError(stream, 401, "二维码已失效，请重新扫描电脑上的二维码。"); return; }
+                if (!IsAuthorized(headers)) { SendApiError(stream, 401, "二维码已失效，请重新扫描。"); return; }
                 if (!OriginAllowed(headers)) { SendApiError(stream, 403, "不允许的请求来源。"); return; }
                 if (string.IsNullOrEmpty(contentType) || !contentType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase))
                 {
                     SendApiError(stream, 415, "请求格式不正确。");
                     return;
                 }
-
-                string text;
-                try
+                SyncRequest request = SyncRequest.Parse(path == "/api/sync", headers, body);
+                if (request == null)
                 {
-                    text = new UTF8Encoding(false, true).GetString(body);
-                }
-                catch (DecoderFallbackException)
-                {
-                    SendApiError(stream, 400, "内容编码不正确。");
+                    SendApiError(stream, 400, "请求格式或版本不匹配，请保留草稿后重新扫码。");
                     return;
                 }
-
-                if (text.Length > 0 && text[0] == '\uFEFF')
+                string token = headers["x-token"];
+                MarkClientActivity(token);
+                SyncResult result = _input.Apply(token, request);
+                if (result.Status != 200)
                 {
-                    text = text.Substring(1);
-                }
-
-                string pressHeader;
-                bool pressEnter = headers.TryGetValue("x-press-enter", out pressHeader) &&
-                    string.Equals(pressHeader, "1", StringComparison.Ordinal);
-
-                string sendToken;
-                headers.TryGetValue("x-token", out sendToken);
-                MarkClientActivity(sendToken);
-                SendResult result;
-                try
-                {
-                    result = _sendHandler(text, pressEnter);
-                }
-                catch
-                {
-                    result = SendResult.Failure(500, "电脑端出了点问题，请再试一次。");
-                }
-
-                if (result == null)
-                {
-                    result = SendResult.Failure(500, "电脑端出了点问题，请再试一次。");
-                }
-
-                if (result.Succeeded)
-                {
-                    SendJson(stream, 200, "{\"ok\":true}");
-                }
-                else
-                {
-                    int status = result.Status >= 400 && result.Status <= 599 ? result.Status : 500;
-                    SendApiError(stream, status, result.Error ?? "发送失败，请再试一次。");
-                }
-                return;
-            }
-
-            if (path == "/api/sync")
-            {
-                if (!isPost) { SendApiError(stream, 405, "请求方法不支持。"); return; }
-                if (!IsAuthorized(headers)) { SendApiError(stream, 401, "二维码已失效，请重新扫描电脑上的二维码。"); return; }
-                if (!OriginAllowed(headers)) { SendApiError(stream, 403, "不允许的请求来源。"); return; }
-                if (string.IsNullOrEmpty(contentType) || !contentType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase))
-                {
-                    SendApiError(stream, 415, "请求格式不正确。");
+                    SendApiError(stream, result.Status, result.Error);
                     return;
                 }
-
-                string session;
-                headers.TryGetValue("x-sync-session", out session);
-                string stopHeader;
-                bool stop = headers.TryGetValue("x-sync-stop", out stopHeader) &&
-                    string.Equals(stopHeader, "1", StringComparison.Ordinal);
-                string enterHeader;
-                bool pressEnter = headers.TryGetValue("x-sync-enter", out enterHeader) &&
-                    string.Equals(enterHeader, "1", StringComparison.Ordinal);
-                if (!stop && string.IsNullOrEmpty(session))
-                {
-                    SendApiError(stream, 400, "同步会话无效，请重新切换实时同步。");
-                    return;
-                }
-
-                string text = string.Empty;
-                if (body.Length > 0)
-                {
-                    try
-                    {
-                        text = new UTF8Encoding(false, true).GetString(body);
-                    }
-                    catch (DecoderFallbackException)
-                    {
-                        SendApiError(stream, 400, "内容编码不正确。");
-                        return;
-                    }
-                    if (text.Length > 0 && text[0] == '\uFEFF')
-                    {
-                        text = text.Substring(1);
-                    }
-                }
-
-                string syncToken;
-                headers.TryGetValue("x-token", out syncToken);
-                MarkClientActivity(syncToken);
-                SyncResult result;
-                try
-                {
-                    result = _syncHandler == null ? null : _syncHandler(new SyncRequest
-                    {
-                        Session = session ?? string.Empty,
-                        Text = text,
-                        Stop = stop,
-                        PressEnter = pressEnter
-                    });
-                }
-                catch
-                {
-                    result = null;
-                }
-                if (result == null)
-                {
-                    SendApiError(stream, 500, "电脑端出了点问题，请再试一次。");
-                    return;
-                }
-                if (!result.Succeeded)
-                {
-                    int status = result.Status >= 400 && result.Status <= 599 ? result.Status : 500;
-                    SendApiError(stream, status, result.Error ?? "同步失败，请再试一次。");
-                    return;
-                }
-
-                string json = "{\"ok\":true,\"ended\":" + (result.Ended ? "true" : "false");
-                if (!string.IsNullOrEmpty(result.Error))
-                {
-                    json += ",\"error\":\"" + JsonEscape(result.Error) + "\"";
-                }
-                json += "}";
-                SendJson(stream, 200, json);
+                SendJson(stream, 200, "{\"ok\":true,\"version\":" +
+                    result.Version.ToString(CultureInfo.InvariantCulture) + "}");
                 return;
             }
 
@@ -698,6 +620,7 @@ namespace PhoneInput
                 case 404: return "Not Found";
                 case 405: return "Method Not Allowed";
                 case 409: return "Conflict";
+                case 412: return "Precondition Failed";
                 case 413: return "Payload Too Large";
                 case 415: return "Unsupported Media Type";
                 case 422: return "Unprocessable Entity";

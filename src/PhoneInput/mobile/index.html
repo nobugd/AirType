@@ -26,11 +26,12 @@
       </div>
       <strong>轻语</strong>
       <span class="brand-sub">AirType</span>
+      <button id="previous" type="button" hidden>待核对</button>
       <div id="conn" role="status" aria-live="polite" data-state="checking"><span id="conn-text">连接中</span></div>
     </header>
     <section class="intro">
       <h1><label for="text">输入文字</label></h1>
-      <p id="intro-text">点一下电脑输入框，再用手机键盘的麦克风口述。写完后点下方发送，或按回车。</p>
+      <p id="intro-text">先口述，再点选电脑输入框。输入到电脑只填文字，提交会补按回车。</p>
     </section>
     <form id="composer" novalidate>
       <div class="editor glass" data-radius="24" data-inset="1">
@@ -40,6 +41,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13m-3-3 3 3-3 3M20 16H7m3-3-3 3 3 3"/></svg>
             <span id="mode-label">点击发送</span>
           </button>
+          <button id="phrase" type="button" aria-haspopup="dialog">短语</button>
           <button id="clear" type="button" hidden>清空</button>
           <span id="count" hidden></span>
         </div>
@@ -54,16 +56,39 @@
           <button id="undoBtn" type="button">撤销</button>
         </div>
       </div>
-      <button id="send" type="submit" disabled>
-        <span class="send-glyph" aria-hidden="true">
-          <svg class="glyph-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8m-4-4v4"/></svg>
-          <svg class="glyph-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="7.5" width="9" height="9" rx="2"/></svg>
-          <svg class="glyph-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4.5 4.5 8.5-9.5"/></svg>
-        </span>
-        <span id="send-label">发送到电脑</span>
-      </button>
+      <div class="actions">
+        <button id="send" type="submit" disabled>
+          <span class="send-glyph" aria-hidden="true">
+            <svg class="glyph-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8m-4-4v4"/></svg>
+            <svg class="glyph-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="7.5" width="9" height="9" rx="2"/></svg>
+            <svg class="glyph-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4.5 4.5 8.5-9.5"/></svg>
+          </span>
+          <span id="send-label">输入到电脑</span>
+        </button>
+        <button id="enter" type="button" disabled aria-label="输入并按回车提交">提交 ↵</button>
+      </div>
     </form>
   </main>
+
+  <dialog id="verify" aria-labelledby="verifyTitle">
+    <h2 id="verifyTitle">先核对电脑内容</h2>
+    <p>电脑可能已有部分或全部文字。请先移除重复内容，或选择继续编辑。</p>
+    <div class="actions"><button id="keepEditing">继续编辑</button><button id="checked">已核对</button></div>
+  </dialog>
+
+  <dialog id="review" aria-labelledby="reviewTitle">
+    <h2 id="reviewTitle">请核对上一条</h2>
+    <p>电脑可能已收到部分文字。切换草稿会把当前内容留在待核对列表。</p>
+    <textarea id="backup" readonly aria-label="待核对的内容"></textarea>
+    <div class="actions"><button id="backupCopy">复制</button><button id="restore">切换草稿</button></div>
+    <div class="actions"><button id="discard">移除此条</button><button id="closeReview">稍后处理</button></div>
+  </dialog>
+  <dialog id="phrases" aria-labelledby="phrasesTitle">
+    <h2 id="phrasesTitle">常用短语</h2>
+    <p id="phraseHint">点选插入草稿。手动保存的短语留在此浏览器，最多 20 条，请勿保存敏感信息。</p>
+    <div id="phraseList"></div>
+    <div class="actions"><button id="savePhrase">保存当前草稿</button><button id="closePhrases">关闭</button></div>
+  </dialog>
 
   <div class="sheet-layer" id="modeSheet" hidden>
     <div class="sheet-backdrop" data-sheet-close></div>
@@ -107,7 +132,11 @@
       </div>
       <h2 id="fatal-title">二维码已失效</h2>
       <p id="fatal-text">请重新扫描电脑上的二维码。</p>
-      <p class="fatal-hint"><strong>下一步</strong>：在电脑上打开轻语窗口，刷新二维码，然后用手机相机重新扫描新的二维码。</p>
+      <div id="expiredTools" hidden>
+        <textarea id="expiredDraft" aria-label="保留的草稿" readonly></textarea>
+        <button id="expiredDraftCopy">复制</button>
+      </div>
+      <p class="fatal-hint">请先复制需要的内容，再扫描电脑上的新二维码。</p>
     </div>
   </section>
   <script src="/corners.js" defer></script>

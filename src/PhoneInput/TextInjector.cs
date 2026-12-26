@@ -30,28 +30,13 @@ namespace PhoneInput
         }
     }
 
-    internal sealed class SendResult
-    {
-        public bool Succeeded;
-        public int Status;
-        public string Error;
-
-        public static SendResult Success()
-        {
-            return new SendResult { Succeeded = true, Status = 200 };
-        }
-
-        public static SendResult Failure(int status, string error)
-        {
-            return new SendResult { Succeeded = false, Status = status, Error = error };
-        }
-    }
-
     internal sealed class FocusTarget
     {
         public ForegroundKind Kind;
         public IntPtr Foreground;
         public IntPtr Focus;
+        public string Identity;
+        public int Anchor = -1;
     }
 
     internal static class TextInjector
@@ -81,6 +66,12 @@ namespace PhoneInput
             for (int i = 0; i < text.Length; i++)
             {
                 char c = text[i];
+                if (char.IsSurrogate(c))
+                {
+                    if (!char.IsSurrogatePair(text, i)) return "字符边界无效，请重新编辑。";
+                    i++;
+                    continue;
+                }
                 if ((c < 0x20 && c != '\n' && c != '\r' && c != '\t') || c == 0x7F)
                 {
                     return "内容里包含不支持的控制字符。";
@@ -94,7 +85,7 @@ namespace PhoneInput
             IntPtr foreground = NativeMethods.GetForegroundWindow();
             FocusTarget target = new FocusTarget();
             target.Foreground = foreground;
-            target.Kind = InspectForeground();
+            target.Kind = InspectForeground(foreground);
             target.Focus = IntPtr.Zero;
             if (foreground != IntPtr.Zero && target.Kind == ForegroundKind.OtherApp)
             {
@@ -123,9 +114,8 @@ namespace PhoneInput
                 first.Foreground == second.Foreground && first.Focus == second.Focus;
         }
 
-        public static ForegroundKind InspectForeground()
+        private static ForegroundKind InspectForeground(IntPtr hwnd)
         {
-            IntPtr hwnd = NativeMethods.GetForegroundWindow();
             if (hwnd == IntPtr.Zero)
             {
                 return ForegroundKind.NoInput;
@@ -154,27 +144,85 @@ namespace PhoneInput
             return ForegroundKind.OtherApp;
         }
 
-        public static InjectResult Type(string text)
+        public static bool VerifyTarget(FocusTarget target, bool inspect)
         {
-            ForegroundKind foreground = InspectForeground();
-            if (foreground == ForegroundKind.OwnApp)
-            {
-                return InjectResult.Failure("电脑上的光标还在轻语窗口里，文字未发送并已保留在手机上。请先在电脑上点一下要输入的地方，再发送。");
-            }
-            if (foreground == ForegroundKind.NoInput ||
-                !InputFocusProbe.IsEditableForeground(NativeMethods.GetForegroundWindow()))
-            {
-                return InjectResult.Failure("电脑当前没有选中输入框，文字未发送并已保留在手机上。请先在电脑上点一下要输入的地方，再发送。");
-            }
-
-            return TypeRaw(text);
+            if (!SameFocus(target, CaptureFocus())) return false;
+            if (!inspect) return true;
+            string identity = InputFocusProbe.Identify(target.Foreground, target.Focus);
+            if (identity == null || !SameFocus(target, CaptureFocus())) return false;
+            if (target.Identity == null) target.Identity = identity;
+            return target.Identity == identity;
         }
 
-        public static InjectResult TypeRaw(string text)
+        private static bool ModifiersReleased()
         {
-            string normalized = Normalize(text);
-            List<NativeMethods.INPUT> events = new List<NativeMethods.INPUT>(140);
-            int index = 0;
+            // Ctrl, Alt, Shift or Windows can change the meaning of Backspace and Enter.
+            return NativeMethods.GetAsyncKeyState(0x11) >= 0 && NativeMethods.GetAsyncKeyState(0x12) >= 0 &&
+                NativeMethods.GetAsyncKeyState(0x10) >= 0 && NativeMethods.GetAsyncKeyState(0x5b) >= 0 &&
+                NativeMethods.GetAsyncKeyState(0x5c) >= 0;
+        }
+
+        private const string Interrupted = "输入已中断，电脑可能已收到部分文字，请核对后再操作。";
+
+        public static InjectResult ReplaceTail(FocusTarget target, string before, string after, bool enter, Func<bool> authorized)
+        {
+            string previous = Normalize(before);
+            string next = Normalize(after);
+            Func<bool> current = delegate { return authorized() && VerifyTarget(target, true); };
+            if (target.Identity == "edit")
+            {
+                if (previous.Length == 0)
+                {
+                    target.Anchor = NativeEdit.Start(target.Focus);
+                }
+                else if (previous != next || enter)
+                {
+                    if (!NativeEdit.Revise(target.Focus, target.Anchor, previous, next, current))
+                        return InjectResult.Failure("选区或原文无法核对，已暂停，请检查电脑内容。");
+                    previous = next;
+                }
+            }
+            int prefix = 0;
+            while (prefix < previous.Length && prefix < next.Length && previous[prefix] == next[prefix]) prefix++;
+            int remove = previous.Length - prefix;
+            if (remove > 0)
+            {
+                // A backspace is not reliably one UTF-16 unit for complex graphemes.
+                if (remove > 128 || target.Identity.StartsWith("opaque:", StringComparison.Ordinal) ||
+                    !SafeBackspaces(previous, prefix))
+                    return InjectResult.Failure("已暂停大段或复杂字符回删，请核对电脑并手动替换。");
+                if (!authorized() || !VerifyTarget(target, true)) return InjectResult.Failure(Interrupted);
+                InjectResult deleted = DeleteBack(remove, target, authorized);
+                if (!deleted.Ok) return deleted;
+            }
+            if (next.Length > prefix)
+            {
+                InjectResult inserted = TypeRaw(next, prefix, target, authorized);
+                if (!inserted.Ok) return inserted;
+            }
+            if (!enter) return InjectResult.Success();
+            if (!VerifyTarget(target, true) || !authorized() || !ModifiersReleased())
+                return InjectResult.Failure("目标已变化，未补回车，请核对电脑内容。");
+            return PressEnter();
+        }
+
+        private static bool SafeBackspaces(string previous, int start)
+        {
+            for (int i = start; i < previous.Length; i++)
+            {
+                char c = previous[i];
+                if (char.IsSurrogate(c) || c == '\u200d' || c == '\n' ||
+                    System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark ||
+                    System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.SpacingCombiningMark ||
+                    System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.EnclosingMark) return false;
+            }
+            return true;
+        }
+
+        private static InjectResult TypeRaw(string normalized, int index, FocusTarget target, Func<bool> authorized)
+        {
+            int batchSize = normalized.Length - index > 512 ? 512 : 256;
+            List<NativeMethods.INPUT> events = new List<NativeMethods.INPUT>(Math.Min(batchSize, normalized.Length - index) * 2);
 
             while (index < normalized.Length)
             {
@@ -183,7 +231,7 @@ namespace PhoneInput
 
                 // Flush in small batches so long messages stay responsive, but never
                 // split a surrogate pair across two SendInput calls.
-                while (index < normalized.Length && units < 64)
+                while (index < normalized.Length && units < batchSize)
                 {
                     char c = normalized[index];
                     if (c == '\n')
@@ -220,11 +268,12 @@ namespace PhoneInput
                     continue;
                 }
 
+                if (!VerifyTarget(target, false) || !authorized() || !ModifiersReleased()) return InjectResult.Failure(Interrupted);
                 NativeMethods.INPUT[] batch = events.ToArray();
                 uint sent = NativeMethods.SendInput((uint)batch.Length, batch, Marshal.SizeOf(typeof(NativeMethods.INPUT)));
                 if (sent != (uint)batch.Length)
                 {
-                    return InjectResult.Failure("文字没能输入到电脑，请再试一次。");
+                    return InjectResult.Failure(Interrupted);
                 }
 
                 if (index < normalized.Length)
@@ -236,7 +285,7 @@ namespace PhoneInput
             return InjectResult.Success();
         }
 
-        public static InjectResult PressEnter()
+        private static InjectResult PressEnter()
         {
             uint mapped = NativeMethods.MapVirtualKey(NativeMethods.VK_RETURN, 0);
             ushort scan = mapped == 0 ? (ushort)0x1C : (ushort)mapped;
@@ -253,7 +302,7 @@ namespace PhoneInput
             return InjectResult.Success();
         }
 
-        public static InjectResult DeleteBack(int count)
+        private static InjectResult DeleteBack(int count, FocusTarget target, Func<bool> authorized)
         {
             if (count <= 0)
             {
@@ -272,11 +321,12 @@ namespace PhoneInput
                     events.Add(CreateKey(NativeMethods.VK_BACK, scan, 0));
                     events.Add(CreateKey(NativeMethods.VK_BACK, scan, NativeMethods.KEYEVENTF_KEYUP));
                 }
+                if (!VerifyTarget(target, false) || !authorized() || !ModifiersReleased()) return InjectResult.Failure(Interrupted);
                 NativeMethods.INPUT[] array = events.ToArray();
                 uint sent = NativeMethods.SendInput((uint)array.Length, array, Marshal.SizeOf(typeof(NativeMethods.INPUT)));
                 if (sent != (uint)array.Length)
                 {
-                    return InjectResult.Failure("删除电脑上的文字失败，请再试一次。");
+                    return InjectResult.Failure(Interrupted);
                 }
                 done += batch;
                 if (done < count)
@@ -354,11 +404,6 @@ namespace PhoneInput
         {
             int length = sb.Length;
             return length >= 3 && sb[length - 3] == ' ' && sb[length - 2] == '/' && sb[length - 1] == ' ';
-        }
-
-        internal static string NormalizeSync(string text)
-        {
-            return Normalize(text);
         }
 
         private static string Normalize(string text)

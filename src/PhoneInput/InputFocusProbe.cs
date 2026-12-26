@@ -1,6 +1,6 @@
- using System;
- using System.Diagnostics;
- using System.Text;
+using System;
+using System.Diagnostics;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Automation;
@@ -14,8 +14,7 @@ namespace PhoneInput
     /// </summary>
     internal static class InputFocusProbe
     {
-        // Qt/custom-drawn chat clients do not expose standard edit controls or a
-        // useful UI Automation tree; treat their foreground window as input-capable.
+        // Only allow the compatibility fallback for opaque surfaces in known chat clients.
         private static readonly string[] CustomInputProcesses =
         {
             "weixin", "wechat", "qq", "tim", "wxwork", "dingtalk", "telegram"
@@ -34,76 +33,58 @@ namespace PhoneInput
             "chrome", "msedge", "brave", "chromium", "vivaldi", "opera"
         };
 
-        public static bool IsEditableForeground(IntPtr foreground)
+        // The UIA runtime id distinguishes different web inputs sharing a window handle.
+        public static string Identify(IntPtr foreground, IntPtr child)
         {
-            if (foreground == IntPtr.Zero)
-            {
-                return false;
-            }
-
+            if (foreground == IntPtr.Zero || child == IntPtr.Zero) return null;
             string processName = GetProcessName(foreground);
-            if (IsCustomInputProcess(processName))
-            {
-                return true;
-            }
-
             string foregroundClass = GetClassName(foreground);
-            if (IsEditClass(GetClassName(GetFocusedChild(foreground))) ||
-                IsEditClass(foregroundClass))
+            string control = GetClassName(child);
+            if (IsEditClass(control))
             {
-                return true;
+                if (control != "Scintilla")
+                {
+                    // GWL_STYLE, ES_READONLY, ES_PASSWORD, WS_DISABLED.
+                    int style = NativeMethods.GetWindowLong(child, -16);
+                    if (style == 0 || (style & (0x800 | 0x20 | 0x08000000)) != 0) return null;
+                    if (control == "Edit" || control.StartsWith("WindowsForms10.EDIT", StringComparison.OrdinalIgnoreCase))
+                        return "edit";
+                }
+                return "native";
             }
-
             bool chromium = IsChromiumHost(processName, foregroundClass);
-            return ProbeUia(processName, chromium);
-        }
-
-        private static bool ProbeUia(string processName, bool chromium)
-        {
             try
             {
-                Task<bool> task = Task.Run(() => ProbeUiaCore(processName, chromium));
-                if (task.Wait(1200))
-                {
-                    return task.Result;
-                }
+                Task<string> task = Task.Run(() => ProbeUiaCore(processName, chromium));
+                return task.Wait(1200) ? task.Result : null;
             }
-            catch
-            {
-                // UIA can fail or stall for protected/hung target windows.
-            }
-            return false;
+            catch { return null; }
         }
 
-        private static bool ProbeUiaCore(string processName, bool chromium)
+        private static string ProbeUiaCore(string processName, bool chromium)
         {
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 try
                 {
                     AutomationElement element = AutomationElement.FocusedElement;
-                    if (element != null)
+                    if (element == null || !element.Current.IsEnabled || element.Current.IsPassword) return null;
+                    if (IsEditableElement(element, processName))
+                        return "uia:" + string.Join(".", element.GetRuntimeId());
+                    if (attempt == 0 && (chromium || IsDocumentEditorProcess(processName)) &&
+                        IsOpaqueFocusedElement(element))
                     {
-                        if (IsEditableElement(element, processName))
-                        {
-                            return true;
-                        }
-                        if (attempt == 0 && (chromium || IsDocumentEditorProcess(processName)) &&
-                            IsOpaqueFocusedElement(element))
-                        {
-                            // Chromium/WinUI build accessibility trees lazily; give
-                            // them one short retry when only the window/pane appears.
-                            Thread.Sleep(150);
-                            continue;
-                        }
+                        Thread.Sleep(150);
+                        continue;
                     }
+                    // Some custom chat clients expose only an opaque top-level surface.
+                    if (IsCustomInputProcess(processName) && IsOpaqueFocusedElement(element))
+                        return "opaque:" + string.Join(".", element.GetRuntimeId());
                 }
-                catch
-                {
-                }
+                catch { return null; }
                 break;
             }
-            return false;
+            return null;
         }
 
         private static bool IsOpaqueFocusedElement(AutomationElement element)
@@ -164,7 +145,7 @@ namespace PhoneInput
 
             if (type == ControlType.Edit)
             {
-                // Password / secured fields may not expose ValuePattern.
+                // Some editors do not expose ValuePattern.
                 return element.Current.IsEnabled;
             }
 
@@ -198,29 +179,6 @@ namespace PhoneInput
             }
 
             return false;
-        }
-
-        private static IntPtr GetFocusedChild(IntPtr foreground)
-        {
-            try
-            {
-                uint pid;
-                uint threadId = NativeMethods.GetWindowThreadProcessId(foreground, out pid);
-                if (threadId == 0)
-                {
-                    return IntPtr.Zero;
-                }
-                NativeMethods.GUITHREADINFO info = new NativeMethods.GUITHREADINFO();
-                info.cbSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.GUITHREADINFO));
-                if (NativeMethods.GetGUIThreadInfo(threadId, ref info))
-                {
-                    return info.hwndFocus;
-                }
-            }
-            catch
-            {
-            }
-            return IntPtr.Zero;
         }
 
         private static string GetClassName(IntPtr hwnd)
@@ -283,7 +241,7 @@ namespace PhoneInput
             }
             try
             {
-                return Process.GetProcessById(pid).ProcessName;
+                using (Process process = Process.GetProcessById(pid)) return process.ProcessName;
             }
             catch
             {

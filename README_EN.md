@@ -54,11 +54,18 @@ AirType turns your phone into a **wireless voice keyboard for Windows**. Scan a 
 
 | Mode | Best for | Send / Enter behavior |
 | :--- | :--- | :--- |
-| **Click-to-send** | Review and edit on the phone first | **Send to PC** injects text with no extra Enter; <kbd>Enter</kbd> injects text and presses Enter once on the PC to submit; line breaks from <kbd>Shift</kbd> + <kbd>Enter</kbd> stay intact in the PC input box. |
-| **Live sync** | Long prompts and thinking out loud | Text and edits mirror incrementally to the PC; <kbd>Enter</kbd> submits only the already-synced text and clears the phone box without injecting it twice; switching focus on the PC stops sync and clears the phone box automatically. |
+| **Click-to-send** | Draft first and select the destination later | **Input to PC** types text. **Submit ↵** and <kbd>Enter</kbd> also send an Enter keystroke. Check the target before submitting. |
+| **Live sync** | Dictate and edit | Updates send only changed text. Stopping applies the last edit without Enter. A detected focus change pauses input and keeps the draft on the phone. |
 
 > [!TIP]
-> Before sending, AirType verifies that the current PC focus is an **editable input field**. If it is not, nothing is typed and the text is **kept on your phone**—click the target input on the PC and send again.
+> You can start the next draft while the previous one is in flight. If a receipt is missing, check the PC before sending again. The previous draft is available under **待核对** if you have already started another one. Drafts stay in the current page only. Copy anything you need before reloading or scanning a new QR code.
+
+### Input safeguards in 1.1
+
+- One live page owns the input at a time. Stop it before switching devices. An abandoned session expires after 15 seconds without activity. Reconnecting does not replay a submission.
+- Standard Windows Edit fields support targeted replacement when the original text and caret match. Other controls may require manual correction for long rewrites, line breaks or complex characters. Avoid moving the PC caret while syncing.
+- **短语** inserts a phrase into a click-to-send draft. Only explicitly saved phrases persist, with a limit of 20 per browser origin. Avoid saving sensitive data. The PC keeps the last five completed entries in memory, including live submissions and nonempty stops.
+- The green status is a periodic hint. Sending a keystroke cannot verify that a third-party application has processed it.
 
 ## Screenshots
 
@@ -93,9 +100,9 @@ Download a zip from the [latest release](https://github.com/nobugd/AirType/relea
 1. **Launch** — run `AirType.exe`; if Windows Firewall prompts on first launch, allow access on **Private networks**.
 2. **Scan** — connect your phone to the same Wi-Fi, then scan the QR code with your camera to open the input page in your browser.
 3. **Dictate & send** — click the target input on your PC first, then dictate with your phone keyboard:
-    - Tap **Send to PC**: injects text only; line breaks from <kbd>Shift</kbd> + <kbd>Enter</kbd> are preserved;
+    - Tap **输入到电脑** to type the draft. <kbd>Shift</kbd> + <kbd>Enter</kbd> inserts a line break.
     - Press <kbd>Enter</kbd>: injects text and presses Enter once on the PC to submit;
-    - Press <kbd>Enter</kbd> in Live sync: submits the synced text and clears the phone box directly.
+    - In Live sync, **提交 ↵** and <kbd>Enter</kbd> apply the latest changes and send Enter once.
 
 ## Desktop Companions
 
@@ -125,8 +132,8 @@ flowchart LR
 
 - **No audio recording**: voice recognition and punctuation happen in your phone keyboard; AirType only receives finished text.
 - **No upload**: there is no external server; text travels only between your PC and the phone on the same Wi-Fi.
-- **Random token**: each connection gets its own token, and refreshing the QR code invalidates old links immediately.
-- **Scope**: requests are accepted only on the local network; each send is capped at 10,000 characters.
+- **Pairing** uses a new random token on startup, QR refresh or a change of the selected address. Scan again when the address changes.
+- The HTTP server listens on IPv4 interfaces. Restrict firewall access to trusted private networks. Each draft is limited to 10,000 UTF-16 units.
 
 > [!WARNING]
 > LAN traffic uses plain HTTP. Use AirType only on trusted home or office Wi-Fi, and never share your pairing link or expose it to a public network.
@@ -150,7 +157,7 @@ Click the target input field on your PC first (not inside the AirType window) an
 <details>
 <summary><b>Can Live sync type into the wrong window?</b></summary>
 
-No. Live sync monitors PC focus continuously; clicking another input or window stops syncing, clears the phone box and switches back to Click-to-send. The focus check before sending also prevents text from being sent into non-input areas.
+AirType checks focus before writing, between batches and before pressing Enter. Some custom editors share a window handle or expose incomplete accessibility data. Avoid switching windows during input. On interruption, review the PC before resending anything.
 </details>
 
 <details>

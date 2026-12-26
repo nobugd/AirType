@@ -7,6 +7,8 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Net.NetworkInformation;
+using System.Threading.Tasks;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -129,16 +131,13 @@ namespace PhoneInput
         private bool _serviceReady;
         private bool _starting = true;
         private int _port;
-        private int _sending;
         private int _sentTotal;
-        private readonly object _syncGate = new object();
-        private readonly LiveSyncSession _liveSync = new LiveSyncSession();
         private readonly List<RecentItem> _recent = new List<RecentItem>();
 
         private bool _cleaned;
         private System.Windows.Forms.Timer _connectionTimer;
         private System.Windows.Forms.Timer _rimTimer;
-        private System.Windows.Forms.Timer _postPageTimer;
+        private int _networkScan;
         private System.Windows.Forms.Timer _ballDelayTimer;
         private bool _postPageStartupScheduled;
         private bool _phoneConnected;
@@ -271,6 +270,8 @@ namespace PhoneInput
             // Kick off the WebView2 runtime before anything else so its cold
             // start overlaps with the window chrome and local service startup.
             InitializeWebViewAsync();
+            NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
+            ScanNetworks();
         }
 
         protected override void OnShown(EventArgs e)
@@ -313,42 +314,16 @@ namespace PhoneInput
                 return;
             }
             _postPageStartupScheduled = true;
-            // The page shell is already on screen: give it one paint turn, then
-            // build the QR/state, and only later create the floating ball.
-            _postPageTimer = new System.Windows.Forms.Timer();
-            _postPageTimer.Interval = 50;
-            _postPageTimer.Tick += delegate(object sender, EventArgs e)
+            _ballDelayTimer = new System.Windows.Forms.Timer();
+            _ballDelayTimer.Interval = 220;
+            _ballDelayTimer.Tick += delegate
             {
-                if (_postPageTimer != null)
-                {
-                    _postPageTimer.Stop();
-                    _postPageTimer.Dispose();
-                    _postPageTimer = null;
-                }
-                if (IsDisposed || Disposing)
-                {
-                    return;
-                }
-                StartService();
-                _ballDelayTimer = new System.Windows.Forms.Timer();
-                _ballDelayTimer.Interval = 220;
-                _ballDelayTimer.Tick += delegate(object sender2, EventArgs e2)
-                {
-                    if (_ballDelayTimer != null)
-                    {
-                        _ballDelayTimer.Stop();
-                        _ballDelayTimer.Dispose();
-                        _ballDelayTimer = null;
-                    }
-                    if (IsDisposed || Disposing)
-                    {
-                        return;
-                    }
-                    EnsureBall();
-                };
-                _ballDelayTimer.Start();
+                _ballDelayTimer.Stop();
+                _ballDelayTimer.Dispose();
+                _ballDelayTimer = null;
+                if (!IsDisposed && !Disposing) EnsureBall();
             };
-            _postPageTimer.Start();
+            _ballDelayTimer.Start();
         }
 
         protected override void WndProc(ref Message m)
@@ -925,15 +900,30 @@ namespace PhoneInput
         // Service + state
         // ---------------------------------------------------------------------
 
-        private void StartService()
+        private void OnNetworkAddressChanged(object sender, EventArgs e)
         {
-            _starting = false;
-            _serviceError = null;
-            RefreshNetworkList();
-            _token = NewToken();
-            TryStartServer();
-            UpdateLink();
-            PushState();
+            PostToUi(ScanNetworks);
+        }
+
+        private async void ScanNetworks()
+        {
+            if (_cleaned) return;
+            int generation = ++_networkScan;
+            // Network discovery overlaps WebView startup. Only the most recent scan may publish.
+            List<NetworkOption> found = await Task.Run(() => NetworkHelper.GetCandidates());
+            if (_cleaned || generation != _networkScan) return;
+            string last = _currentNetwork == null ? null : _currentNetwork.Address;
+            RefreshNetworkList(found);
+            string current = _currentNetwork == null ? null : _currentNetwork.Address;
+            if (_starting || last != current || !_serviceReady)
+            {
+                _starting = false;
+                _token = NewToken();
+                ResetClientActivity();
+                TryStartServer();
+                UpdateLink();
+            }
+            else PushState();
         }
 
         private void TryStartServer()
@@ -946,7 +936,7 @@ namespace PhoneInput
             try
             {
                 _server = new LocalHttpServer(LocalHttpServer.DefaultPort, delegate { return _token; },
-                    HandleIncomingText, HandleSyncRequest);
+                    RecordInput);
                 _port = _server.Port;
                 _serviceReady = true;
                 _serviceError = null;
@@ -958,9 +948,8 @@ namespace PhoneInput
             }
         }
 
-        private void RefreshNetworkList()
+        private void RefreshNetworkList(List<NetworkOption> found)
         {
-            List<NetworkOption> found = NetworkHelper.GetCandidates();
             NetworkOption selected = null;
 
             if (_currentNetwork != null)
@@ -1023,111 +1012,17 @@ namespace PhoneInput
             PushState();
         }
 
-        private SendResult HandleIncomingText(string text, bool pressEnter)
+        private void RecordInput(string text)
         {
-            string invalid = TextInjector.Validate(text);
-            if (invalid != null)
+            DateTime time = DateTime.Now;
+            string preview = TextInjector.Preview(text);
+            PostToUi(delegate
             {
-                return SendResult.Failure(400, invalid);
-            }
-
-            if (Interlocked.CompareExchange(ref _sending, 1, 0) != 0)
-            {
-                return SendResult.Failure(409, "上一条内容还在输入中，请稍等一下再发送。");
-            }
-
-            try
-            {
-                lock (_syncGate)
-                {
-                    _liveSync.Reset();
-                }
-                InjectResult injected = TextInjector.Type(text);
-                if (!injected.Ok)
-                {
-                    return SendResult.Failure(422, injected.Error);
-                }
-                if (pressEnter)
-                {
-                    InjectResult submitted = TextInjector.PressEnter();
-                    if (!submitted.Ok)
-                    {
-                        return SendResult.Failure(422, submitted.Error);
-                    }
-                }
-
-                DateTime time = DateTime.Now;
-                string preview = TextInjector.Preview(text);
-                int length = text.Length;
-                PostToUi(delegate
-                {
-                    _recent.Insert(0, new RecentItem { Time = time, Preview = preview, Text = text, Length = length });
-                    if (_recent.Count > 5)
-                    {
-                        _recent.RemoveAt(5);
-                    }
-                    _sentTotal++;
-                    PushState();
-                });
-                return SendResult.Success();
-            }
-            finally
-            {
-                Interlocked.Exchange(ref _sending, 0);
-            }
-        }
-
-        private SyncResult HandleSyncRequest(SyncRequest request)
-        {
-            if (request == null)
-            {
-                return SyncResult.Failure(400, "同步请求不正确。");
-            }
-            if (request.Stop)
-            {
-                SyncResult finalResult = null;
-                lock (_syncGate)
-                {
-                    // The phone sends its final text with the stop request so
-                    // the PC input receives the complete text before the session
-                    // ends, without racing a separate sync request.
-                    if (!string.IsNullOrEmpty(request.Session) && request.Text.Length > 0)
-                    {
-                        finalResult = _liveSync.Apply(new SyncRequest
-                        {
-                            Session = request.Session,
-                            Text = request.Text,
-                            Stop = false,
-                            PressEnter = false
-                        });
-                    }
-                    _liveSync.Stop(request.Session);
-                }
-                if (finalResult != null && !finalResult.Succeeded)
-                {
-                    return finalResult;
-                }
-                if (finalResult != null && finalResult.Ended)
-                {
-                    return SyncResult.Failure(422, finalResult.Error ?? "电脑输入框已失焦，文字未发送并已保留在手机上。");
-                }
-                return SyncResult.Success();
-            }
-            if (Interlocked.CompareExchange(ref _sending, 1, 0) != 0)
-            {
-                return SyncResult.Failure(409, "上一条内容还在输入中，请稍等一下再同步。");
-            }
-            try
-            {
-                lock (_syncGate)
-                {
-                    return _liveSync.Apply(request);
-                }
-            }
-            finally
-            {
-                Interlocked.Exchange(ref _sending, 0);
-            }
+                _recent.Insert(0, new RecentItem { Time = time, Preview = preview, Text = text, Length = text.Length });
+                if (_recent.Count > 5) _recent.RemoveAt(5);
+                _sentTotal++;
+                PushState();
+            });
         }
 
         private void PostToUi(Action action)
@@ -1193,7 +1088,9 @@ namespace PhoneInput
                 TryStartServer();
             }
 
-            RefreshNetworkList();
+            _networkScan++;
+            _starting = false;
+            RefreshNetworkList(NetworkHelper.GetCandidates());
             _token = NewToken();
             ResetClientActivity();
             UpdateLink();
@@ -1230,6 +1127,7 @@ namespace PhoneInput
         private void SwitchNetwork(NetworkOption option)
         {
             _currentNetwork = option;
+            _token = NewToken();
             ResetClientActivity();
             UpdateLink();
             NotifyUser("已切换到 " + option.Address, false);
@@ -1785,6 +1683,8 @@ namespace PhoneInput
                 return;
             }
             _cleaned = true;
+            NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+            _token = string.Empty;
             _webReady = false;
             _settingsPanelPending = false;
             HideSplash();
@@ -1793,12 +1693,6 @@ namespace PhoneInput
                 try { _rimTimer.Stop(); } catch (Exception) { }
                 try { _rimTimer.Dispose(); } catch (Exception) { }
                 _rimTimer = null;
-            }
-            if (_postPageTimer != null)
-            {
-                try { _postPageTimer.Stop(); } catch (Exception) { }
-                try { _postPageTimer.Dispose(); } catch (Exception) { }
-                _postPageTimer = null;
             }
             if (_ballDelayTimer != null)
             {
