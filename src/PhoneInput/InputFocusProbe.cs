@@ -52,13 +52,61 @@ namespace PhoneInput
                 }
                 return "native";
             }
+            // The focused UIA element can be a paragraph, a Qt group or an outer
+            // pane. Bind to the actual document view, never the entire Office app.
+            bool wordView = IsWordView(processName, foregroundClass, control);
             bool chromium = IsChromiumHost(processName, foregroundClass);
             try
             {
-                Task<string> task = Task.Run(() => ProbeUiaCore(processName, chromium));
+                Task<string> task = Task.Run(() => wordView
+                    ? IdentifyWordView(foreground, child)
+                    : ProbeUiaCore(processName, chromium));
                 return task.Wait(1200) ? task.Result : null;
             }
             catch { return null; }
+        }
+
+        internal static bool IsWordView(string processName, string windowClass, string childClass)
+        {
+            return childClass == "_WwG" && windowClass == "OpusApp" &&
+                (string.Equals(processName, "WINWORD", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(processName, "wps", StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static bool IsDocumentTarget(string processName, bool chromium, bool? readOnly)
+        {
+            // A browser can expose the whole page as a Document. Require the
+            // existing editable control check there, not just a text selection.
+            if (readOnly == true) return false;
+            return IsDocumentEditorProcess(processName) || (!chromium && readOnly == false);
+        }
+
+        private static string IdentifyWordView(IntPtr foreground, IntPtr child)
+        {
+            if (!NativeMethods.IsChild(foreground, child) || !NativeMethods.IsWindowVisible(child) ||
+                !NativeMethods.IsWindowEnabled(child)) return null;
+            AutomationElement view = AutomationElement.FromHandle(child);
+            if (view == null || !view.Current.IsEnabled || view.Current.IsPassword) return null;
+            object pattern;
+            if (view.TryGetCurrentPattern(ValuePattern.Pattern, out pattern) &&
+                ((ValuePattern)pattern).Current.IsReadOnly) return null;
+            if (SelectionIsReadOnly(view) == true) return null;
+            // SameFocus also verifies both native handles. UIA child runtime IDs
+            // may change as Word creates paragraphs or WPS reflows the page.
+            return "word-view";
+        }
+
+        private static bool? SelectionIsReadOnly(AutomationElement element)
+        {
+            object pattern;
+            if (!element.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) return null;
+            TextPattern text = (TextPattern)pattern;
+            if (text.SupportedTextSelection == SupportedTextSelection.None) return null;
+            var ranges = text.GetSelection();
+            if (ranges == null || ranges.Length == 0) return null;
+            if (ranges.Length > 1) return true;
+            object readOnly = ranges[0].GetAttributeValue(TextPattern.IsReadOnlyAttribute);
+            return readOnly as bool?;
         }
 
         private static string ProbeUiaCore(string processName, bool chromium)
@@ -69,7 +117,7 @@ namespace PhoneInput
                 {
                     AutomationElement element = AutomationElement.FocusedElement;
                     if (element == null || !element.Current.IsEnabled || element.Current.IsPassword) return null;
-                    if (IsEditableElement(element, processName))
+                    if (IsEditableElement(element, processName, chromium))
                         return "uia:" + string.Join(".", element.GetRuntimeId());
                     if (attempt == 0 && (chromium || IsDocumentEditorProcess(processName)) &&
                         IsOpaqueFocusedElement(element))
@@ -107,7 +155,7 @@ namespace PhoneInput
             return false;
         }
 
-        private static bool IsEditableElement(AutomationElement element, string fallbackProcessName)
+        private static bool IsEditableElement(AutomationElement element, string fallbackProcessName, bool chromium)
         {
             ControlType type = element.Current.ControlType;
             string processName = fallbackProcessName;
@@ -156,12 +204,10 @@ namespace PhoneInput
 
             if (type == ControlType.Document)
             {
-                if (IsDocumentEditorProcess(processName))
-                {
-                    return true;
-                }
-                // Read-only web documents (page body, PDF) are not input boxes.
-                return false;
+                // A writable selection also identifies document editors outside
+                // the compatibility list. Unknown web documents remain blocked.
+                return IsDocumentTarget(processName, chromium || IsChromiumHost(processName, null),
+                    SelectionIsReadOnly(element));
             }
 
             if (type == ControlType.Pane)

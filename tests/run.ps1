@@ -11,6 +11,15 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed' }
     if ($Serve) { & $exe serve } else { & $exe }
     if ($LASTEXITCODE -ne 0) { throw 'Input tests failed' }
+    if (-not $Serve) {
+        $wpf = Join-Path (Split-Path -Parent $csc) 'WPF'
+        & $csc /nologo /optimize+ /codepage:65001 /warnaserror+ /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+            "/r:$wpf\UIAutomationClient.dll" "/r:$wpf\UIAutomationTypes.dll" "/out:$exe" `
+            "$src\InputFocusProbe.cs" "$src\NativeMethods.cs" "$PSScriptRoot\FocusTests.cs"
+        if ($LASTEXITCODE -ne 0) { throw 'Focus test compilation failed' }
+        & $exe
+        if ($LASTEXITCODE -ne 0) { throw 'Focus tests failed' }
+    }
 } finally {
     if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe }
 }

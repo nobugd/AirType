@@ -327,6 +327,12 @@ namespace PhoneInput
         public static extern bool IsWindowVisible(IntPtr hWnd);
 
         [DllImport("user32.dll")]
+        public static extern bool IsWindowEnabled(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsChild(IntPtr parent, IntPtr child);
+
+        [DllImport("user32.dll")]
         public static extern uint MapVirtualKey(uint code, uint mapType);
 
         [StructLayout(LayoutKind.Sequential)]
