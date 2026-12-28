@@ -91,8 +91,12 @@ namespace PhoneInput
         private float _userScale = BallScalePreference.Default;
         private readonly Action _openAction;
         private FloatingBallMode _mode;
-        private readonly Timer _hoverTimer;
         private readonly Timer _hideTimer;
+        private readonly Timer _pairingTimer;
+        private PairingPreview _pairingPreview;
+        private bool _pairingPending;
+        private DateTime _pairingLeftAt;
+        private DateTime _pairingReadyAt;
         private readonly Timer _animTimer;
         private readonly Timer _petTimer;
         private readonly Timer _scaleTimer;
@@ -246,7 +250,8 @@ namespace PhoneInput
             }
             _restoreMenuHandles.Clear();
             CompleteSnap();
-            _hoverTimer.Stop();
+            _pairingTimer.Stop();
+            _pairingPending = false;
             _hideTimer.Stop();
             _tip.Hide(this);
             DismissBubble();
@@ -445,16 +450,11 @@ namespace PhoneInput
                     AnimateTuck(false);
                 }
                 Render();
-                // Keep the hover pose, but don't re-arm the hint bubble timer here:
-                // otherwise closing the menu pops the help bubble while the cursor
-                // is still resting on the pet. A fresh MouseEnter (or new hover)
-                // re-arms it in OnMouseEnter.
-                _hoverTimer.Stop();
+                // A fresh MouseEnter re-arms the pairing preview.
             }
             else
             {
                 EndPetHover();
-                _hoverTimer.Stop();
                 Render();
                 ScheduleTuck();
             }
@@ -503,7 +503,8 @@ namespace PhoneInput
                 return;
             }
             CompleteSnap();
-            _hoverTimer.Stop();
+            _pairingTimer.Stop();
+            _pairingPending = false;
             _hideTimer.Stop();
             _tip.Hide(this);
             DismissBubble();
@@ -714,15 +715,29 @@ namespace PhoneInput
             _tip = new ToolTip();
             _tip.InitialDelay = 350;
             _tip.ShowAlways = true;
-            _hoverTimer = new Timer();
-            _hoverTimer.Interval = 1100;
-            _hoverTimer.Tick += delegate
+            _pairingTimer = new Timer { Interval = 70 };
+            _pairingTimer.Tick += delegate
             {
-                _hoverTimer.Stop();
-                if (_hover && Visible && !IsMenuOpen)
+                if (_pairingPreview == null) { _pairingTimer.Stop(); return; }
+                if (!_bubble.IsPairing)
                 {
-                    ShowBubble("轻语 AirType · 单击打开，拖动移动，右键更多", false, 2400);
+                    if (DateTime.UtcNow < _pairingReadyAt) return;
+                    if (_hover && Visible && !IsMenuOpen) ShowPairingPreview();
+                    else _pairingTimer.Stop();
+                    return;
                 }
+                Point cursor = Cursor.Position;
+                if ((cursor.X >= _bubble.Left && cursor.X < _bubble.Right &&
+                    cursor.Y >= _bubble.Top && cursor.Y < _bubble.Bottom) || _hover || _pressed || _dragging)
+                {
+                    _pairingPending = false;
+                    return;
+                }
+                if (!_pairingPending) { _pairingPending = true; _pairingLeftAt = DateTime.UtcNow; return; }
+                if ((DateTime.UtcNow - _pairingLeftAt).TotalMilliseconds < 500) return;
+                _pairingPending = false;
+                DismissBubble();
+                if (!_hover) ScheduleTuck();
             };
         }
 
@@ -886,6 +901,24 @@ namespace PhoneInput
             }
         }
 
+        public bool PairingVisible { get { return _bubble != null && !_bubble.IsDisposed && _bubble.IsPairing; } }
+
+        public void SetPairing(PairingPreview preview)
+        {
+            _pairingPreview = preview;
+            if (preview == null && PairingVisible) DismissBubble();
+            else if (preview != null && PairingVisible) _bubble.ShowPairing(this, preview, _scale);
+            UpdatePetTimerState();
+        }
+
+        private void ShowPairingPreview()
+        {
+            if (!_hover || !Visible || IsDisposed || IsMenuOpen || _pairingPreview == null) return;
+            _bubble.ShowPairing(this, _pairingPreview, _scale);
+            _pairingPending = false;
+            Render();
+        }
+
         public void SetTheme(bool appleTheme)
         {
             if (_bubble != null)
@@ -977,7 +1010,7 @@ namespace PhoneInput
                 return;
             }
 
-            if (_edge != DockStyle.None && _tuckProgress >= 0.99f && !_hover && !_pressed && !IsMenuOpen)
+            if (_edge != DockStyle.None && _tuckProgress >= 0.99f && !_hover && !_pressed && !IsMenuOpen && !PairingVisible)
             {
                 DateTime now = DateTime.UtcNow;
                 if (!_peeking && now >= _nextPeekAt)
@@ -1036,20 +1069,22 @@ namespace PhoneInput
             _hideTimer.Stop();
             if (_tuckProgress > 0f) AnimateTuck(false);
             Render();
-            _hoverTimer.Stop();
             if (!IsMenuOpen)
             {
-                _hoverTimer.Start();
+                _pairingTimer.Stop();
+                _pairingReadyAt = DateTime.UtcNow.AddMilliseconds(320);
+                _pairingTimer.Start();
             }
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
+            if (PairingVisible) { _pairingPending = true; _pairingLeftAt = DateTime.UtcNow; }
             EndPetHover();
-            _hoverTimer.Stop();
+            if (!PairingVisible) _pairingTimer.Stop();
             _tip.Hide(this);
-            DismissBubble();
+            if (!PairingVisible) DismissBubble();
             if (!_pressed)
             {
                 Render();
@@ -1063,7 +1098,7 @@ namespace PhoneInput
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            _hoverTimer.Stop();
+            _pairingTimer.Stop();
             _hideTimer.Stop();
             _tip.Hide(this);
             DismissBubble();
@@ -1079,7 +1114,6 @@ namespace PhoneInput
                 if (rightMenuWasOpen)
                 {
                     ClosePopupMenu();
-                    _hoverTimer.Stop();
                 }
                 _rightCloseOnly = rightMenuWasOpen || suppressRightOpen;
                 _suppressRightOpen = false;
@@ -1098,14 +1132,12 @@ namespace PhoneInput
             if (leftMenuWasOpen)
             {
                 ClosePopupMenu();
-                _hoverTimer.Stop();
                 _hideTimer.Stop();
             }
             if (_leftCloseOnly)
             {
                 // A click that dismisses the open menu must not also drag or open
                 // the main window; the next click starts a fresh interaction.
-                _hoverTimer.Stop();
                 _hideTimer.Stop();
                 _pressed = false;
                 _dragging = false;
@@ -1207,7 +1239,6 @@ namespace PhoneInput
                             if (IsMenuOpen)
                             {
                                 ClosePopupMenu();
-                                _hoverTimer.Stop();
                             }
                         }
                         else
@@ -1239,7 +1270,7 @@ namespace PhoneInput
             }
             UpdateVisualScaleTarget();
             Render();
-            if (!_hover) ScheduleTuck();
+            if (!_hover && !PairingVisible) ScheduleTuck();
             if (wasClick)
             {
                 if (IsMenuOpen)
@@ -1265,7 +1296,7 @@ namespace PhoneInput
                 _hideTimer.Stop();
                 return;
             }
-            if (_edge != DockStyle.None && _tuckProgress < 0.99f) _hideTimer.Start();
+            if (_edge != DockStyle.None && _tuckProgress < 0.99f && !PairingVisible) _hideTimer.Start();
         }
 
         private void AnimateTuck(bool tucked)
@@ -1470,9 +1501,10 @@ namespace PhoneInput
             base.OnVisibleChanged(e);
             if (_hideTimer == null) return;
             _hideTimer.Stop();
-            _hoverTimer.Stop();
+            _pairingTimer.Stop();
             _animTimer.Stop();
             _hover = false;
+            _pairingPending = false;
             _peeking = false;
             _tuckProgress = 0f;
             if (!Visible)
@@ -2270,7 +2302,7 @@ namespace PhoneInput
                 if (_scaleTimer != null) _scaleTimer.Dispose();
                 if (_snapTimer != null) _snapTimer.Dispose();
                 if (_foregroundRestoreTimer != null) _foregroundRestoreTimer.Dispose();
-                if (_hoverTimer != null) _hoverTimer.Dispose();
+                if (_pairingTimer != null) _pairingTimer.Dispose();
                 if (_tip != null) _tip.Dispose();
                 if (_bubble != null) _bubble.Dispose();
                 DisposePetSprites();

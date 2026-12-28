@@ -25,6 +25,8 @@ namespace PhoneInput
         private bool _isError;
         private bool _appleTheme;
         private float _scale = 1f;
+        private bool _qr;
+        private PairingPreview _preview;
         private DateTime _started;
         private int _holdDuration = HoldMs;
         private Point _anchorPos;
@@ -51,6 +53,17 @@ namespace PhoneInput
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0021) // WM_MOUSEACTIVATE: consume clicks without activating this overlay.
+            {
+                m.Result = (IntPtr)3; // MA_NOACTIVATE
+                return;
+            }
+            base.WndProc(ref m);
+            if (m.Msg == 0x0201 || m.Msg == 0x0204) RestoreForegroundIfStolen();
+        }
 
         protected override CreateParams CreateParams
         {
@@ -106,7 +119,9 @@ namespace PhoneInput
             {
                 return;
             }
+            ClickThrough(true);
             CapturePreviousForeground();
+            _qr = false;
             _scale = Math.Max(1f, scale);
             _message = message;
             _isError = isError;
@@ -130,17 +145,66 @@ namespace PhoneInput
             RestoreForegroundIfStolen();
         }
 
+        public bool IsPairing { get { return Visible && _qr && !IsDisposed; } }
+
+        public Rectangle CardBounds
+        {
+            get { return _cachedBase == null ? Rectangle.Empty : new Rectangle(Left + _pad, Top + _pad, _cachedBase.Width - _pad * 2, _cachedBase.Height - _pad * 2); }
+        }
+
+        public void ShowPairing(Form anchor, PairingPreview preview, float scale)
+        {
+            if (anchor == null || anchor.IsDisposed || preview == null) return;
+            CapturePreviousForeground();
+            _scale = Math.Max(1f, scale);
+            _qr = true;
+            _preview = preview;
+            _anchorPos = anchor.Location;
+            _anchorSize = anchor.Size;
+            RebuildBaseBitmap();
+            _started = DateTime.UtcNow;
+            _lastOpacity = -1f;
+            _lastOffsetY = -999f;
+            if (!Visible) Show();
+            ClickThrough(false);
+            _animTimer.Stop();
+            _animTimer.Start();
+            OnAnimTick(this, EventArgs.Empty);
+            RestoreForegroundIfStolen();
+        }
+
         public void DismissImmediate()
         {
             _animTimer.Stop();
+            ClickThrough(true);
+            _qr = false;
             if (Visible)
             {
                 Hide();
             }
         }
 
+        private void ClickThrough(bool enabled)
+        {
+            if (!IsHandleCreated || IsDisposed) return;
+            int style = NativeMethods.GetWindowLong(Handle, -20);
+            NativeMethods.SetWindowLong(Handle, -20, enabled ? (style | WsExTransparent) : (style & ~WsExTransparent));
+        }
+
         private void RebuildBaseBitmap()
         {
+            if (_qr)
+            {
+                if (_cachedBase != null) { _cachedBase.Dispose(); _cachedBase = null; }
+                Rectangle cardArea = Screen.FromRectangle(new Rectangle(_anchorPos, _anchorSize)).WorkingArea;
+                Point location;
+                _cachedBase = _preview.Render(_fontFamily, _scale, _appleTheme, cardArea,
+                    new Rectangle(_anchorPos, _anchorSize), out location);
+                _pad = 0;
+                ClientSize = _cachedBase.Size;
+                Location = location;
+                return;
+            }
             if (_cachedBase != null)
             {
                 _cachedBase.Dispose();
@@ -352,6 +416,14 @@ namespace PhoneInput
             float offsetY;
             bool reduceMotion = !NativeMethods.AnimationsEnabled;
 
+            if (_qr)
+            {
+                float t = (float)Math.Min(1.0, elapsed / FadeInMs);
+                float eased = 1f - (float)Math.Pow(1f - t, 3);
+                PresentWithAlpha(eased, NativeMethods.AnimationsEnabled ? (int)Math.Round((1f - t) * 6f * _scale) : 0);
+                if (t >= 1f) _animTimer.Stop();
+                return;
+            }
             if (elapsed < FadeInMs)
             {
                 float t = (float)(elapsed / FadeInMs);

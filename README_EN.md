@@ -169,7 +169,7 @@ Neither. Your phone browser opens the input page from a QR scan, and voice input
 <details>
 <summary><b>How do I move or resize the pet, or switch themes?</b></summary>
 
-Click the pet to open the main window, drag it to any screen edge to dock and peek out, and use <kbd>Ctrl</kbd> + <kbd>scroll</kbd> to resize between 80% and 200%. Switch themes from the title bar, and change the pet via Settings or by right-clicking the floating ball / tray icon (Lite is fixed to the cream lounging cat).
+Hover over the pet for about 0.3 seconds to preview the current pairing QR without opening the main window. Keep the pointer on the QR to hold it open; moving away closes it after about half a second. Clicking the pet still opens the main window. Drag it to any screen edge to dock and peek out, and use <kbd>Ctrl</kbd> + <kbd>scroll</kbd> to resize between 80% and 200%. Switch themes from the title bar, and change the pet via Settings or by right-clicking the floating ball / tray icon (Lite is fixed to the cream lounging cat).
 </details>
 
 ## Build from Source

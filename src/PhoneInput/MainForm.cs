@@ -125,6 +125,7 @@ namespace PhoneInput
         private NetworkOption _currentNetwork;
         private LocalHttpServer _server;
         private string _qrDataUrl;
+        private PairingPreview _qrPreview;
         private volatile string _token = string.Empty;
         private string _url;
         private string _serviceError;
@@ -976,6 +977,7 @@ namespace PhoneInput
         private void UpdateLink()
         {
             _qrDataUrl = null;
+            _qrPreview = null;
             _url = null;
 
             if (!_serviceReady || _currentNetwork == null)
@@ -992,6 +994,7 @@ namespace PhoneInput
                 using (QRCodeData data = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M))
                 using (QRCode code = new QRCode(data))
                 {
+                    _qrPreview = new PairingPreview(data.ModuleMatrix);
                     int pixelsPerModule = Math.Max(2, (int)Math.Ceiling(416f / data.ModuleMatrix.Count));
                     using (Bitmap bitmap = code.GetGraphic(pixelsPerModule, Theme.QrDark, Theme.QrLight, true))
                     using (MemoryStream stream = new MemoryStream())
@@ -1006,6 +1009,7 @@ namespace PhoneInput
             {
                 _qrDataUrl = null;
                 _url = null;
+                _qrPreview = null;
                 NotifyUser("二维码生成失败：" + ex.Message, true);
             }
             UpdateBallStatus();
@@ -1575,6 +1579,7 @@ namespace PhoneInput
             }
             int status = _starting ? 0 : (_qrDataUrl != null ? 1 : 2);
             _ball.SetStatus(status);
+            _ball.SetPairing(_qrPreview);
         }
 
         private void NotifyUser(string message, bool error)
