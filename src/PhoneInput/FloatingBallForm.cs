@@ -6,7 +6,6 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace PhoneInput
@@ -911,16 +910,18 @@ namespace PhoneInput
         {
             _pairingPreview = preview;
             if (preview == null && PairingVisible) DismissBubble();
-            else if (preview != null && PairingVisible) _bubble.ShowPairing(this, preview, _scale);
+            else if (preview != null && PairingVisible) ShowPairingPreview();
             UpdatePetTimerState();
         }
 
         private void ShowPairingPreview()
         {
-            if (!_hover || !Visible || IsDisposed || IsMenuOpen || _pairingPreview == null) return;
-            _bubble.ShowPairing(this, _pairingPreview, _scale);
+            if ((!_hover && !PairingVisible) || !Visible || IsDisposed || IsMenuOpen || _pairingPreview == null) return;
+            // Take a single measurement after all scaling, peeking and clipping.
+            // Keep the card still while the paw retracts or the pointer moves onto it.
+            Rectangle anchor = RenderFrame(true);
+            _bubble.ShowPairing(anchor, _edge, _pairingPreview, _scale);
             _pairingPending = false;
-            Render();
         }
 
         public void SetTheme(bool appleTheme)
@@ -1611,23 +1612,27 @@ namespace PhoneInput
 
         public void Render()
         {
-            if (!IsHandleCreated || IsDisposed)
-            {
-                return;
-            }
+            RenderFrame(false);
+        }
+
+        private Rectangle PresentFrame(Bitmap frame, bool measure)
+        {
+            LayeredWindow.Present(this, frame);
+            if (!measure) return Rectangle.Empty;
+            Rectangle pixels = Ui.VisiblePixels(frame, new Rectangle(Point.Empty, frame.Size), 64);
+            if (pixels.IsEmpty) return Bounds;
+            pixels.Offset(Location);
+            return pixels;
+        }
+
+        private Rectangle RenderFrame(bool measure)
+        {
+            if (!IsHandleCreated || IsDisposed) return Rectangle.Empty;
 
             int width = (int)Math.Round(CurrentLogicalWidth * EffectiveScale);
             int height = (int)Math.Round(CurrentLogicalHeight * EffectiveScale);
-            if (width <= 0 || height <= 0)
-            {
-                return;
-            }
-
-            if (IsPetMode)
-            {
-                RenderPetCat(width, height);
-                return;
-            }
+            if (width <= 0 || height <= 0) return Rectangle.Empty;
+            if (IsPetMode) return RenderPetCat(width, height, measure);
 
             // Downsample premultiplied alpha so translucent edges keep their color.
             const int samples = 4;
@@ -1667,11 +1672,11 @@ namespace PhoneInput
                     output.DrawImage(surface, new Rectangle(0, 0, width, height),
                         0, 0, surface.Width, surface.Height, GraphicsUnit.Pixel);
                 }
-                LayeredWindow.Present(this, bmp);
+                return PresentFrame(bmp, measure);
             }
         }
 
-        private void RenderPetCat(int width, int height)
+        private Rectangle RenderPetCat(int width, int height, bool measure)
         {
             const PixelFormat format = PixelFormat.Format32bppPArgb;
             using (Bitmap bmp = new Bitmap(width, height, format))
@@ -1710,7 +1715,7 @@ namespace PhoneInput
                         DrawFullBodyCat(g);
                     }
                 }
-                LayeredWindow.Present(this, bmp);
+                return PresentFrame(bmp, measure);
             }
         }
 
@@ -2125,49 +2130,10 @@ namespace PhoneInput
             {
                 return cached;
             }
-            RectangleF result = new RectangleF(0f, 0f, 1f, 1f);
-            try
-            {
-                source.Intersect(new Rectangle(0, 0, bitmap.Width, bitmap.Height));
-                if (source.Width > 0 && source.Height > 0)
-                {
-                    BitmapData data = bitmap.LockBits(source, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-                    try
-                    {
-                        int minX = source.Width;
-                        int minY = source.Height;
-                        int maxX = -1;
-                        int maxY = -1;
-                        for (int y = 0; y < source.Height; y++)
-                        {
-                            IntPtr row = new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride);
-                            for (int x = 0; x < source.Width; x++)
-                            {
-                                if (Marshal.ReadByte(row, x * 4 + 3) >= 16)
-                                {
-                                    if (x < minX) minX = x;
-                                    if (x > maxX) maxX = x;
-                                    if (y < minY) minY = y;
-                                    if (y > maxY) maxY = y;
-                                }
-                            }
-                        }
-                        if (maxX >= minX && maxY >= minY)
-                        {
-                            result = new RectangleF(
-                                (float)minX / source.Width,
-                                (float)minY / source.Height,
-                                (float)(maxX - minX + 1) / source.Width,
-                                (float)(maxY - minY + 1) / source.Height);
-                        }
-                    }
-                    finally
-                    {
-                        bitmap.UnlockBits(data);
-                    }
-                }
-            }
-            catch (Exception) { }
+            Rectangle pixels = Ui.VisiblePixels(bitmap, source, 16);
+            RectangleF result = pixels.IsEmpty ? new RectangleF(0, 0, 1, 1) : new RectangleF(
+                (float)pixels.X / source.Width, (float)pixels.Y / source.Height,
+                (float)pixels.Width / source.Width, (float)pixels.Height / source.Height);
             _opaqueFractions[bitmap] = result;
             return result;
         }

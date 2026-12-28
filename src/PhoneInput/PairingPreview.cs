@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Windows.Forms;
 
 namespace PhoneInput
 {
@@ -20,36 +21,42 @@ namespace PhoneInput
             for (int i = 0; i < matrix.Count; i++) _rows[i] = new BitArray(matrix[i]);
         }
 
-        internal static Point Place(Rectangle area, Rectangle anchor, Size size, int gap)
+        // Position the white card relative to the visible pet, not the layered HWND.
+        internal static Point Place(Rectangle area, Rectangle anchor, Size size, int gap, DockStyle edge)
         {
             int x = anchor.Left + (anchor.Width - size.Width) / 2;
-            int y = anchor.Top - gap - size.Height;
-            if (y < area.Top)
-            {
-                y = anchor.Bottom + gap;
-                if (y + size.Height > area.Bottom)
-                {
-                    x = area.Right - anchor.Right > anchor.Left - area.Left
-                        ? anchor.Right + gap : anchor.Left - gap - size.Width;
-                    y = anchor.Top + (anchor.Height - size.Height) / 2;
-                }
-            }
+            int y = anchor.Top + (anchor.Height - size.Height) / 2;
+            int above = anchor.Top - gap - size.Height;
+            int below = anchor.Bottom + gap;
+            int left = anchor.Left - gap - size.Width;
+            int right = anchor.Right + gap;
+            if (edge == DockStyle.Left && right + size.Width <= area.Right) x = right;
+            else if (edge == DockStyle.Right && left >= area.Left) x = left;
+            else if (edge == DockStyle.Top && below + size.Height <= area.Bottom) y = below;
+            else if (above >= area.Top) y = above;
+            else if (below + size.Height <= area.Bottom) y = below;
+            else x = area.Right - anchor.Right > anchor.Left - area.Left ? right : left;
+
             return new Point(Math.Max(area.Left, Math.Min(area.Right - size.Width, x)),
                 Math.Max(area.Top, Math.Min(area.Bottom - size.Height, y)));
         }
 
-        public Bitmap Render(string family, float dpi, bool apple, Rectangle area, Rectangle anchor, out Point location)
+        public Bitmap Render(string family, float dpi, bool apple, Rectangle area, Rectangle anchor,
+            DockStyle edge, out Point location, out int pad)
         {
             float scale = Math.Min(dpi, Math.Min(area.Width / 260f, area.Height / 318f));
-            int pad = (int)Math.Ceiling(14 * scale);
-            int gap = (int)Math.Ceiling(10 * scale);
+            int gap = (int)Math.Ceiling(8 * scale);
+            // Keep the shadow inside the gap so it cannot intercept a click on the cat.
+            pad = gap;
             int unit = Math.Max(1, (int)Math.Round(194 * scale / _rows.Length));
             int side = unit * _rows.Length;
             int width = Math.Max(side + gap, (int)Math.Round(216 * scale));
             int header = (int)Math.Round(40 * scale);
             int footer = (int)Math.Round(34 * scale);
             Rectangle card = new Rectangle(pad, pad, width, header + side + footer);
-            location = Place(area, anchor, new Size(width + 2 * pad, card.Height + 2 * pad), gap + pad);
+            Rectangle safeArea = Rectangle.Inflate(area, -pad, -pad);
+            location = Place(safeArea, anchor, card.Size, gap, edge);
+            location.Offset(-pad, -pad);
             Bitmap result = new Bitmap(card.Width + 2 * pad, card.Height + 2 * pad, PixelFormat.Format32bppPArgb);
             using (Graphics g = Graphics.FromImage(result))
             using (Font title = new Font(family, 15 * scale, FontStyle.Bold, GraphicsUnit.Pixel))
@@ -60,12 +67,12 @@ namespace PhoneInput
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                for (int i = 10; i > 0; i--)
+                for (int i = 6; i > 0; i--)
                 {
                     RectangleF shadow = card;
                     shadow.Inflate(i * scale, i * scale);
-                    shadow.Offset(0, 3 * scale);
-                    Ui.FillRounded(g, Color.FromArgb(12 - i, 14, 32, 60), shadow, (18 + i) * scale);
+                    shadow.Offset(0, 2 * scale);
+                    Ui.FillRounded(g, Color.FromArgb(16 - 2 * i, 14, 32, 60), shadow, (18 + i) * scale);
                 }
                 Ui.FillRounded(g, Color.White, card, 18 * scale);
                 Ui.StrokeRounded(g, apple ? Theme.Stroke : Theme.StrokeStrong, scale, card, 18 * scale);

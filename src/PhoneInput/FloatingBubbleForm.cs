@@ -26,7 +26,6 @@ namespace PhoneInput
         private bool _appleTheme;
         private float _scale = 1f;
         private bool _qr;
-        private PairingPreview _preview;
         private DateTime _started;
         private int _holdDuration = HoldMs;
         private Point _anchorPos;
@@ -152,16 +151,18 @@ namespace PhoneInput
             get { return _cachedBase == null ? Rectangle.Empty : new Rectangle(Left + _pad, Top + _pad, _cachedBase.Width - _pad * 2, _cachedBase.Height - _pad * 2); }
         }
 
-        public void ShowPairing(Form anchor, PairingPreview preview, float scale)
+        public void ShowPairing(Rectangle anchor, DockStyle edge, PairingPreview preview, float scale)
         {
-            if (anchor == null || anchor.IsDisposed || preview == null) return;
+            if (anchor.IsEmpty || preview == null) return;
             CapturePreviousForeground();
             _scale = Math.Max(1f, scale);
             _qr = true;
-            _preview = preview;
-            _anchorPos = anchor.Location;
-            _anchorSize = anchor.Size;
-            RebuildBaseBitmap();
+            Point location;
+            if (_cachedBase != null) _cachedBase.Dispose();
+            _cachedBase = preview.Render(_fontFamily, _scale, _appleTheme,
+                Screen.FromRectangle(anchor).WorkingArea, anchor, edge, out location, out _pad);
+            ClientSize = _cachedBase.Size;
+            Location = location;
             _started = DateTime.UtcNow;
             _lastOpacity = -1f;
             _lastOffsetY = -999f;
@@ -193,18 +194,6 @@ namespace PhoneInput
 
         private void RebuildBaseBitmap()
         {
-            if (_qr)
-            {
-                if (_cachedBase != null) { _cachedBase.Dispose(); _cachedBase = null; }
-                Rectangle cardArea = Screen.FromRectangle(new Rectangle(_anchorPos, _anchorSize)).WorkingArea;
-                Point location;
-                _cachedBase = _preview.Render(_fontFamily, _scale, _appleTheme, cardArea,
-                    new Rectangle(_anchorPos, _anchorSize), out location);
-                _pad = 0;
-                ClientSize = _cachedBase.Size;
-                Location = location;
-                return;
-            }
             if (_cachedBase != null)
             {
                 _cachedBase.Dispose();
@@ -420,7 +409,8 @@ namespace PhoneInput
             {
                 float t = (float)Math.Min(1.0, elapsed / FadeInMs);
                 float eased = 1f - (float)Math.Pow(1f - t, 3);
-                PresentWithAlpha(eased, NativeMethods.AnimationsEnabled ? (int)Math.Round((1f - t) * 6f * _scale) : 0);
+                // UpdateLayeredWindow moves the HWND. A relative offset each frame would accumulate.
+                PresentWithAlpha(eased, 0);
                 if (t >= 1f) _animTimer.Stop();
                 return;
             }

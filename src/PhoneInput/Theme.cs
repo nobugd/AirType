@@ -1,6 +1,8 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 
 namespace PhoneInput
 {
@@ -31,6 +33,34 @@ namespace PhoneInput
 
     internal static class Ui
     {
+        // Return pixel coordinates relative to the source rectangle. Ignore faint shadows.
+        internal static Rectangle VisiblePixels(Bitmap bitmap, Rectangle source, byte threshold)
+        {
+            source.Intersect(new Rectangle(Point.Empty, bitmap.Size));
+            if (source.Width <= 0 || source.Height <= 0) return Rectangle.Empty;
+            PixelFormat format = bitmap.PixelFormat == PixelFormat.Format32bppPArgb
+                ? PixelFormat.Format32bppPArgb : PixelFormat.Format32bppArgb;
+            BitmapData data = bitmap.LockBits(source, ImageLockMode.ReadOnly, format);
+            try
+            {
+                int left = source.Width, top = source.Height, right = -1, bottom = -1;
+                for (int y = 0; y < source.Height; y++)
+                {
+                    IntPtr row = IntPtr.Add(data.Scan0, y * data.Stride);
+                    for (int x = 0; x < source.Width; x++)
+                    {
+                        if (Marshal.ReadByte(row, x * 4 + 3) < threshold) continue;
+                        left = Math.Min(left, x);
+                        top = Math.Min(top, y);
+                        right = Math.Max(right, x);
+                        bottom = y;
+                    }
+                }
+                return right < 0 ? Rectangle.Empty : Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
+            }
+            finally { bitmap.UnlockBits(data); }
+        }
+
         public static GraphicsPath RoundRect(RectangleF r, float radius)
         {
             return RoundRect(r, radius, radius);
