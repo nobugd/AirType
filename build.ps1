@@ -91,6 +91,7 @@ try {
         "/resource:$(Join-Path $sourceDir 'web\app.css'),PhoneInput.web.app.css",
         "/resource:$(Join-Path $sourceDir 'web\shadows.js'),PhoneInput.web.shadows.js",
         "/resource:$(Join-Path $sourceDir 'web\app.js'),PhoneInput.web.app.js",
+        "/resource:$(Join-Path $sourceDir 'sprites\cat-reach.png'),PhoneInput.sprites.cat-reach.png",
         "/resource:$(Join-Path $sourceDir 'sprites\cat-idle.png'),PhoneInput.sprites.cat-idle.png",
         "/resource:$(Join-Path $sourceDir 'sprites\cat-play-blink.png'),PhoneInput.sprites.cat-play-blink.png",
         "/resource:$(Join-Path $sourceDir 'sprites\cat-play-look.png'),PhoneInput.sprites.cat-play-look.png",
@@ -111,6 +112,7 @@ try {
     )
 
     $fullOnlyResources = @(
+        "/resource:$(Join-Path $sourceDir 'sprites\goldcat-reach.png'),PhoneInput.sprites.goldcat-reach.png",
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-idle.png'),PhoneInput.sprites.goldcat-idle.png",
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-play-blink.png'),PhoneInput.sprites.goldcat-play-blink.png",
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-play-look.png'),PhoneInput.sprites.goldcat-play-look.png",
@@ -128,6 +130,7 @@ try {
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-perk.png'),PhoneInput.sprites.goldcat-peek-perk.png",
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-bottom-perk.png'),PhoneInput.sprites.goldcat-peek-bottom-perk.png",
         "/resource:$(Join-Path $sourceDir 'sprites\goldcat-peek-bottom.png'),PhoneInput.sprites.goldcat-peek-bottom.png",
+        "/resource:$(Join-Path $sourceDir 'sprites\lucky-reach.png'),PhoneInput.sprites.lucky-reach.png",
         "/resource:$(Join-Path $sourceDir 'sprites\lucky-atlas.png'),PhoneInput.sprites.lucky-atlas.png"
     )
 

@@ -113,7 +113,7 @@ Switch anytime via the title-bar **Settings** button, or right-click the **float
 | <img src="docs/images/pet-glass.png" width="84" alt="Glass orb"> | <img src="docs/images/pet-cathead.png" width="84" alt="Cat head"> | <img src="docs/images/pet-cream.png" width="112" alt="Cream lounging cat"> | <img src="docs/images/pet-gold.png" width="112" alt="Golden lounging cat"> | <img src="docs/images/pet-lucky.png" width="112" alt="Lucky cat"> |
 | Minimal frosted orb | Compact static cat face | Blink · yawn · nap · wave | Warm coat · full animation | 8×11 atlas · 16-dir look · run |
 
-- **Controls**: click to open the main window; drag to any screen edge to dock and peek out; <kbd>Ctrl</kbd> + <kbd>scroll</kbd> to resize (80%–200%, default 120%).
+- **Controls**: click to open the main window; drag to any screen edge to dock and peek out. Hover over a tucked cat to see it lean out and reach once toward the pointer. Use <kbd>Ctrl</kbd> + <kbd>scroll</kbd> to resize (80%–200%, default 120%).
 - **Themes**: starts in **Apple Minimal**; switch to **Aurora Glass** from the title bar—window chrome, context menus and bubbles update together and the choice is remembered.
 - **Custom pets**: see the [pet asset specification](docs/PET_ASSET_SPEC.md) for the sprite atlas format.
 

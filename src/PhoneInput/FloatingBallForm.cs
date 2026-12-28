@@ -164,6 +164,8 @@ namespace PhoneInput
         private Bitmap _petSleepDown;
         private Bitmap _petSleep1;
         private Bitmap _petSleep2;
+        private Bitmap _petReach;
+        private EdgeReach _reach;
         private Bitmap _petPeek;
         private Bitmap _petPeekBottom;
         private Bitmap _petPeekPerk;
@@ -839,6 +841,7 @@ namespace PhoneInput
             if (_petSleep2 != null && _petSleep2 != _petSleep1) _petSleep2.Dispose();
             if (_petSleep1 != null) _petSleep1.Dispose();
             _petSleep1 = _petSleep2 = null;
+            if (_petReach != null) { _petReach.Dispose(); _petReach = null; }
             if (_petPeek != null) { _petPeek.Dispose(); _petPeek = null; }
             if (_petPeekPerk != null) { _petPeekPerk.Dispose(); _petPeekPerk = null; }
             if (_petPeekBottomPerk != null) { _petPeekBottomPerk.Dispose(); _petPeekBottomPerk = null; }
@@ -857,6 +860,7 @@ namespace PhoneInput
             }
             DisposePetSprites();
             _loadedSpritePrefix = prefix;
+            _petReach = LoadSpriteResource("PhoneInput.sprites." + prefix + "-reach.png");
             if (prefix == "lucky")
             {
                 _luckyAtlas = LoadSpriteResource("PhoneInput.sprites.lucky-atlas.png");
@@ -953,6 +957,7 @@ namespace PhoneInput
             CompleteSnap();
             Point center = new Point(Left + Width / 2, Top + Height / 2);
             _mode = mode;
+            _reach = null;
             _peeking = false;
             _petPhaseStart = DateTime.UtcNow;
             if (IsPetMode) LoadPetSprites();
@@ -1010,9 +1015,10 @@ namespace PhoneInput
                 return;
             }
 
-            if (_edge != DockStyle.None && _tuckProgress >= 0.99f && !_hover && !_pressed && !IsMenuOpen && !PairingVisible)
+            DateTime now = DateTime.UtcNow;
+            if (_reach != null && !_reach.Update(now, EdgeCursor())) _reach = null;
+            if (TuckedPet && _reach == null && !_hover && !_pressed && !IsMenuOpen && !PairingVisible)
             {
-                DateTime now = DateTime.UtcNow;
                 if (!_peeking && now >= _nextPeekAt)
                 {
                     _peeking = true;
@@ -1060,14 +1066,35 @@ namespace PhoneInput
             base.WndProc(ref m);
         }
 
+        private bool TuckedPet
+        {
+            get { return IsPetMode && _edge != DockStyle.None && _tuckProgress >= 0.99f; }
+        }
+
+        private PointF EdgeCursor()
+        {
+            return EdgeReach.Target(_edge, Bounds, Cursor.Position, EffectiveScale * _visualScale, PetLogicalMargin);
+        }
+
         protected override void OnMouseEnter(EventArgs e)
         {
             base.OnMouseEnter(e);
             _hover = true;
-            _peeking = false;
             _petPhaseStart = DateTime.UtcNow;
             _hideTimer.Stop();
-            if (_tuckProgress > 0f) AnimateTuck(false);
+            if (TuckedPet && !IsMenuOpen && !_pressed)
+            {
+                if (_reach == null || !_reach.Resume(_petPhaseStart))
+                {
+                    float lift, tilt;
+                    bool perk;
+                    PeekPose(_petPhaseStart, out lift, out tilt, out perk);
+                    _reach = new EdgeReach(_petPhaseStart, _edge == DockStyle.Left || _edge == DockStyle.Right,
+                        EdgeCursor(), lift, tilt, NativeMethods.AnimationsEnabled);
+                }
+            }
+            else if (_tuckProgress > 0f) AnimateTuck(false);
+            _peeking = false;
             Render();
             if (!IsMenuOpen)
             {
@@ -1149,7 +1176,7 @@ namespace PhoneInput
             }
             CompleteSnap();
             _animTimer.Stop();
-            _tuckProgress = 0f;
+            if (!TuckedPet) _tuckProgress = 0f;
             _peeking = false;
             _pressed = true;
             _dragging = false;
@@ -1167,6 +1194,11 @@ namespace PhoneInput
             // 右键弹出菜单也可能触发 MouseLeave，不能重复启动收爪。
             if (!_hover) return;
             _hover = false;
+            if (_reach != null)
+            {
+                _reach.Release(DateTime.UtcNow);
+                ScheduleNextPeek();
+            }
             _petPhaseStart = DateTime.UtcNow.AddMilliseconds(80 + 90);
         }
 
@@ -1187,6 +1219,8 @@ namespace PhoneInput
             int dy = cursor.Y - _dragStartCursor.Y;
             if (!_dragging && (Math.Abs(dx) > 4 || Math.Abs(dy) > 4))
             {
+                _reach = null;
+                _tuckProgress = 0f;
                 _dragging = true;
                 _dragStartedAt = DateTime.UtcNow;
                 _dragDirection = dx >= 0 ? 1 : -1;
@@ -1301,6 +1335,7 @@ namespace PhoneInput
 
         private void AnimateTuck(bool tucked)
         {
+            _reach = null;
             float target = tucked ? 1f : 0f;
             if (Math.Abs(_tuckProgress - target) < 0.001f)
             {
@@ -1505,6 +1540,7 @@ namespace PhoneInput
             _animTimer.Stop();
             _hover = false;
             _pairingPending = false;
+            _reach = null;
             _peeking = false;
             _tuckProgress = 0f;
             if (!Visible)
@@ -1654,11 +1690,11 @@ namespace PhoneInput
                     RectangleF clipBounds = new RectangleF(PetLogicalMargin, PetLogicalMargin,
                         PetLogicalWidth - PetLogicalMargin * 2f, PetLogicalHeight - PetLogicalMargin * 2f);
 
-                    // Docked and fully tucked inside screen edge -> occasionally peek head out!
-                    if (_edge != DockStyle.None && _tuckProgress >= 0.99f && !_hover && !_pressed)
+                    if (TuckedPet)
                     {
                         g.SetClip(clipBounds);
                         DrawPeekingCat(g, clipBounds);
+                        if (_reach != null) _reach.Draw(g, _petReach, _edge, clipBounds);
                     }
                     else
                     {
@@ -1911,22 +1947,20 @@ namespace PhoneInput
             return 1f - EaseInBack(1f - t);
         }
 
-        private void DrawPeekingCat(Graphics g, RectangleF bounds)
+        private void PeekPose(DateTime now, out float amount, out float tilt, out bool perk)
         {
-            bool side = _edge == DockStyle.Left || _edge == DockStyle.Right;
-            if (_mode == FloatingBallMode.Lucky)
+            perk = false;
+            if (_reach != null)
             {
-                DrawLuckyPeeking(g, bounds);
+                amount = _reach.Lift;
+                tilt = _reach.Tilt;
                 return;
             }
-            Bitmap sprite = side ? _petPeek : _petPeekBottom;
-            if (sprite == null) return;
-
-            float amount = 0f;
-            float tilt = 0f;
+            amount = 0f;
+            tilt = 0f;
             if (_peeking)
             {
-                double elapsed = (DateTime.UtcNow - _peekStarted).TotalMilliseconds;
+                double elapsed = (now - _peekStarted).TotalMilliseconds;
                 if (elapsed < PeekInMs)
                 {
                     amount = EaseOutBack((float)(elapsed / PeekInMs));
@@ -1934,18 +1968,33 @@ namespace PhoneInput
                 else if (elapsed < PeekInMs + PeekHoldMs)
                 {
                     amount = 1f;
-                    // 每拍先竖耳再歪头，换向前回正，爪子不随竖耳动作上下跳动。
                     float t = (float)((elapsed - PeekInMs) / PeekHoldMs);
                     float beat = t < 0.45f ? t / 0.45f : (t - 0.45f) / 0.55f;
                     float arc = (float)Math.Sin(Math.PI * beat);
                     tilt = (t < 0.45f ? -8f : 6f) * arc * arc;
-                    if (beat < 0.18f) sprite = (side ? _petPeekPerk : _petPeekBottomPerk) ?? sprite;
+                    perk = beat < 0.18f;
                 }
                 else if (elapsed < PeekInMs + PeekHoldMs + PeekOutMs)
                 {
                     amount = 1f - EaseInBack((float)((elapsed - PeekInMs - PeekHoldMs) / PeekOutMs));
                 }
             }
+        }
+
+        private void DrawPeekingCat(Graphics g, RectangleF bounds)
+        {
+            float amount, tilt;
+            bool perk;
+            PeekPose(DateTime.UtcNow, out amount, out tilt, out perk);
+            if (_mode == FloatingBallMode.Lucky)
+            {
+                DrawLuckyPeeking(g, bounds, amount, tilt, perk);
+                return;
+            }
+            bool side = _edge == DockStyle.Left || _edge == DockStyle.Right;
+            Bitmap sprite = side ? _petPeek : _petPeekBottom;
+            if (perk) sprite = (side ? _petPeekPerk : _petPeekBottomPerk) ?? sprite;
+            if (sprite == null) return;
 
             // 探头帧是近景放大图，按与本体头部一致的像素比例绘制；露出距离
             // 同比缩放，保持未探头时只露半个脑袋的观感，且不再放大头部。
@@ -1974,51 +2023,14 @@ namespace PhoneInput
             }
         }
 
-        private void DrawLuckyPeeking(Graphics g, RectangleF bounds)
+        private void DrawLuckyPeeking(Graphics g, RectangleF bounds, float amount, float tilt, bool perk)
         {
             bool side = _edge == DockStyle.Left || _edge == DockStyle.Right;
-            float amount = 0f;
-            float tilt = 0f;
-            bool perk = false;
-            if (_peeking)
-            {
-                double elapsed = (DateTime.UtcNow - _peekStarted).TotalMilliseconds;
-                if (elapsed < PeekInMs)
-                {
-                    amount = EaseOutBack((float)(elapsed / PeekInMs));
-                }
-                else if (elapsed < PeekInMs + PeekHoldMs)
-                {
-                    amount = 1f;
-                    float t = (float)((elapsed - PeekInMs) / PeekHoldMs);
-                    float beat = t < 0.45f ? t / 0.45f : (t - 0.45f) / 0.55f;
-                    float arc = (float)Math.Sin(Math.PI * beat);
-                    tilt = (t < 0.45f ? -8f : 6f) * arc * arc;
-                    perk = beat < 0.18f;
-                }
-                else if (elapsed < PeekInMs + PeekHoldMs + PeekOutMs)
-                {
-                    amount = 1f - EaseInBack((float)((elapsed - PeekInMs - PeekHoldMs) / PeekOutMs));
-                }
-            }
-
-            int row;
-            int col;
-            if (side)
-            {
-                row = _edge == DockStyle.Left ? 1 : 2;
-                col = perk ? 1 : 0;
-            }
-            else
-            {
-                row = 0;
-                col = perk ? 1 : 0;
-            }
-
+            // Use the seated face: the running cells show the hindquarters when clipped.
+            int col = perk ? 1 : 0;
             float height = 69f;
             float width = height * 192f / 208f;
-            float minReveal = side ? SideReveal : VerticalReveal;
-            float reveal = minReveal + ((side ? 62f : 64f) - minReveal) * amount;
+            float reveal = side ? 29f + 18f * amount : VerticalReveal + (64f - VerticalReveal) * amount;
             GraphicsState state = g.Save();
             try
             {
@@ -2028,11 +2040,7 @@ namespace PhoneInput
                     float ax = left ? bounds.Left + reveal - width / 2f : bounds.Right - reveal + width / 2f;
                     float ay = bounds.Top + bounds.Height / 2f;
                     g.TranslateTransform(ax, ay);
-                    if (!left)
-                    {
-                        g.ScaleTransform(-1f, 1f);
-                    }
-                    g.RotateTransform(tilt);
+                    g.RotateTransform((left ? 55f : -55f) + tilt);
                 }
                 else
                 {
@@ -2046,7 +2054,7 @@ namespace PhoneInput
                     }
                     g.RotateTransform(tilt);
                 }
-                DrawLuckyCell(g, row, col, new RectangleF(-width / 2f, -height / 2f, width, height));
+                DrawLuckyCell(g, 0, col, new RectangleF(-width / 2f, -height / 2f, width, height));
             }
             finally
             {

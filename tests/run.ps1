@@ -23,6 +23,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Preview test compilation failed' }
         & $exe
         if ($LASTEXITCODE -ne 0) { throw 'Preview tests failed' }
+        & $csc /nologo /optimize+ /codepage:65001 /warnaserror+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$exe" "$src\EdgeReach.cs" "$PSScriptRoot\EdgeReachTests.cs"
+        if ($LASTEXITCODE -ne 0) { throw 'Edge animation test compilation failed' }
+        & $exe
+        if ($LASTEXITCODE -ne 0) { throw 'Edge animation tests failed' }
     }
 } finally {
     if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe }
