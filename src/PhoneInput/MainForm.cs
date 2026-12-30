@@ -114,9 +114,13 @@ namespace PhoneInput
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "theme.mode");
         private static readonly string CloseExitPreference = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "close.exit");
+        private static readonly string RemoteCompatPreference = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneInput", "remote.compat");
         private FloatingBallMode _appearance = LoadAppearancePreference();
         private bool _appleTheme = LoadThemePreference();
         private bool _closeToTray = !File.Exists(CloseExitPreference);
+        // 是否启用未知远程控制软件的兼容模式（任意普通前台窗口都按远程目标输入）。
+        private bool _remoteCompat = File.Exists(RemoteCompatPreference);
         private bool _allowExit;
         private WindowRim _rim;
         private bool _rimReady;
@@ -181,6 +185,7 @@ namespace PhoneInput
 
         public MainForm()
         {
+            RemoteInput.CompatMode = _remoteCompat;
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -557,6 +562,17 @@ namespace PhoneInput
                         PushState();
                     }
                     break;
+                case "remote-compat":
+                    bool compatValue;
+                    if (TryExtractJsonBool(json, "enabled", out compatValue))
+                    {
+                        SetRemoteCompat(compatValue);
+                    }
+                    else
+                    {
+                        PushState();
+                    }
+                    break;
             }
         }
 
@@ -892,6 +908,7 @@ namespace PhoneInput
             sb.Append("\"ballScaleMin\":0.80,\"ballScaleMax\":2.0,");
             sb.Append("\"ballVisible\":").Append(IsBallVisible() ? "true" : "false").Append(',');
             sb.Append("\"closeToTray\":").Append(_closeToTray ? "true" : "false").Append(',');
+            sb.Append("\"remoteCompat\":").Append(_remoteCompat ? "true" : "false").Append(',');
             sb.Append("\"phoneConnected\":").Append(IsPhoneConnected() ? "true" : "false");
             sb.Append('}');
             return sb.ToString();
@@ -1419,6 +1436,30 @@ namespace PhoneInput
                 }
                 catch (IOException) { NotifyUser("关闭行为已切换，但无法保存偏好", true); }
                 catch (UnauthorizedAccessException) { NotifyUser("关闭行为已切换，但无法保存偏好", true); }
+            }
+            PushState();
+        }
+
+        private void SetRemoteCompat(bool enabled)
+        {
+            if (_remoteCompat != enabled)
+            {
+                _remoteCompat = enabled;
+                RemoteInput.CompatMode = enabled;
+                try
+                {
+                    if (enabled)
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(RemoteCompatPreference));
+                        File.WriteAllText(RemoteCompatPreference, "on");
+                    }
+                    else if (File.Exists(RemoteCompatPreference))
+                    {
+                        File.Delete(RemoteCompatPreference);
+                    }
+                }
+                catch (IOException) { NotifyUser("远程控制兼容模式已切换，但无法保存偏好", true); }
+                catch (UnauthorizedAccessException) { NotifyUser("远程控制兼容模式已切换，但无法保存偏好", true); }
             }
             PushState();
         }

@@ -28,6 +28,12 @@ namespace PhoneInput
             Expect(!InputFocusProbe.IsDocumentTarget("other", false, null), "unknown document");
             Expect(InputFocusProbe.IsDocumentTarget("other", false, false), "writable selection");
             Expect(InputFocusProbe.IsDocumentTarget("notepad", false, null), "legacy document");
+            Expect(RemoteInput.IsKnownClientProcess("mstsc"), "RDP client process");
+            Expect(RemoteInput.IsKnownClientProcess("ToDesk"), "ToDesk process");
+            Expect(RemoteInput.IsKnownClientProcess("SunloginClient"), "Sunlogin process");
+            Expect(!RemoteInput.IsKnownClientProcess("notepad"), "regular app is not remote");
+            Expect(RemoteInput.IsKnownClientClass("TscShellContainerClass"), "RDP window class");
+            Expect(!RemoteInput.IsKnownClientClass("Notepad"), "regular window class");
             using (var form = new Form())
             using (var field = new TextBox())
             {

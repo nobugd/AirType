@@ -42,6 +42,7 @@
   const ballScaleReset = byId('ballScaleReset');
   const swTray = byId('swTray');
   const swBall = byId('swBall');
+  const swRemote = byId('swRemote');
   const settingsNet = byId('settingsNet');
   const settingsAddr = byId('settingsAddr');
   const settingsRefresh = byId('settingsRefresh');
@@ -321,6 +322,7 @@
     }
     if (typeof s.closeToTray === 'boolean') syncSwitch(swTray, s.closeToTray);
     if (typeof s.ballVisible === 'boolean') syncSwitch(swBall, s.ballVisible);
+    if (typeof s.remoteCompat === 'boolean') syncSwitch(swRemote, s.remoteCompat);
 
     const hasNetwork = !!s.hasNetwork;
     const netLabel = hasNetwork ? (s.networkLabel || '未找到局域网') : '未找到局域网';
@@ -797,6 +799,12 @@
     swBall.classList.toggle('is-instant', document.body.classList.contains('is-keyboard'));
     syncSwitch(swBall, next);
     send('ball-visible', { visible: next });
+  });
+  swRemote.addEventListener('click', () => {
+    const next = swRemote.getAttribute('aria-checked') !== 'true';
+    swRemote.classList.toggle('is-instant', document.body.classList.contains('is-keyboard'));
+    syncSwitch(swRemote, next);
+    send('remote-compat', { enabled: next });
   });
 
   settingsRefresh.addEventListener('click', () => send('refresh'));

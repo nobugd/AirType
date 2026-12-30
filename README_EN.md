@@ -147,6 +147,14 @@ Click the target input field on your PC first (not inside the AirType window) an
 </details>
 
 <details>
+<summary><b>Can I use AirType while remotely controlling another PC?</b></summary>
+
+Yes. AirType automatically recognizes common remote-control clients such as Windows Remote Desktop, ToDesk, Sunlogin, RustDesk, AnyDesk, TeamViewer, Moonlight and Parsec. Click the target input field inside the remote screen, then send from your phone. For remote windows, text is inserted by **clipboard paste** and the previous clipboard text is restored after about 1.4 seconds; keep clipboard sync enabled in the remote software. AirType cannot see focus changes inside the remote PC, so avoid switching the remote input field while Live sync is running.
+
+For other remote tools, browser-based remote desktops, or if the remote window is not recognized, enable **Settings → Input → Remote control compatibility mode** on the PC. If the remote-control app runs as administrator, run AirType as administrator as well.
+</details>
+
+<details>
 <summary><b>My phone can't open the QR page</b></summary>
 
 1. Make sure both devices are on the **same Wi-Fi** (turn off cellular data).

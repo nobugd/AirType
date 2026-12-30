@@ -37,11 +37,15 @@ namespace PhoneInput
         public IntPtr Focus;
         public string Identity;
         public int Anchor = -1;
+        // 当前前台窗口是否属于远程控制客户端；远程窗口改用剪贴板粘贴输入。
+        public bool Remote;
     }
 
     internal static class TextInjector
     {
         public const int MaxLength = 10000;
+        private const ushort VkControl = 0x11;
+        private const ushort VkV = 0x56;
         private static readonly uint CurrentProcessId = (uint)Process.GetCurrentProcess().Id;
 
         public static string Validate(string text)
@@ -87,6 +91,7 @@ namespace PhoneInput
             target.Foreground = foreground;
             target.Kind = InspectForeground(foreground);
             target.Focus = IntPtr.Zero;
+            target.Remote = target.Kind == ForegroundKind.OtherApp && RemoteInput.Detect(foreground);
             if (foreground != IntPtr.Zero && target.Kind == ForegroundKind.OtherApp)
             {
                 uint processId;
@@ -110,8 +115,14 @@ namespace PhoneInput
             {
                 return false;
             }
-            return first.Kind == ForegroundKind.OtherApp && second.Kind == ForegroundKind.OtherApp &&
-                first.Foreground == second.Foreground && first.Focus == second.Focus;
+            if (first.Kind != ForegroundKind.OtherApp || second.Kind != ForegroundKind.OtherApp ||
+                first.Foreground != second.Foreground) return false;
+            if (first.Remote || second.Remote)
+            {
+                // 远程控制窗口的本地焦点句柄不代表远程输入框，只核对客户端窗口本身。
+                return first.Remote == second.Remote;
+            }
+            return first.Focus == second.Focus;
         }
 
         private static ForegroundKind InspectForeground(IntPtr hwnd)
@@ -148,6 +159,11 @@ namespace PhoneInput
         {
             if (!SameFocus(target, CaptureFocus())) return false;
             if (!inspect) return true;
+            if (target.Remote)
+            {
+                if (target.Identity == null) target.Identity = "remote";
+                return target.Identity == "remote";
+            }
             string identity = InputFocusProbe.Identify(target.Foreground, target.Focus);
             if (identity == null || !SameFocus(target, CaptureFocus())) return false;
             if (target.Identity == null) target.Identity = identity;
@@ -221,6 +237,10 @@ namespace PhoneInput
 
         private static InjectResult TypeRaw(string normalized, int index, FocusTarget target, Func<bool> authorized)
         {
+            if (target.Remote)
+            {
+                return PasteRemote(normalized.Substring(index), target, authorized);
+            }
             int batchSize = normalized.Length - index > 512 ? 512 : 256;
             List<NativeMethods.INPUT> events = new List<NativeMethods.INPUT>(Math.Min(batchSize, normalized.Length - index) * 2);
 
@@ -282,6 +302,46 @@ namespace PhoneInput
                 }
             }
 
+            return InjectResult.Success();
+        }
+
+        private static InjectResult PasteRemote(string text, FocusTarget target, Func<bool> authorized)
+        {
+            if (text.Length == 0)
+            {
+                return InjectResult.Success();
+            }
+            // 远程协议通常无法可靠转发 Unicode 注入，改用剪贴板粘贴。
+            string clipboardText = text.IndexOf('\n') >= 0 ? text.Replace("\n", "\r\n") : text;
+            if (!RemoteClipboard.SetText(clipboardText))
+            {
+                return InjectResult.Failure("剪贴板被占用，远程输入失败，请稍后重试。");
+            }
+            // 给远程协议的剪贴板同步留出时间，再发送粘贴快捷键。
+            Thread.Sleep(120);
+            if (!VerifyTarget(target, false) || !authorized() || !ModifiersReleased())
+            {
+                RemoteClipboard.CancelPending();
+                return InjectResult.Failure(Interrupted);
+            }
+            uint mappedCtrl = NativeMethods.MapVirtualKey(VkControl, 0);
+            ushort ctrlScan = mappedCtrl == 0 ? (ushort)0x1D : (ushort)mappedCtrl;
+            uint mappedV = NativeMethods.MapVirtualKey(VkV, 0);
+            ushort vScan = mappedV == 0 ? (ushort)0x2F : (ushort)mappedV;
+            NativeMethods.INPUT[] events = new NativeMethods.INPUT[]
+            {
+                CreateKey(VkControl, ctrlScan, 0),
+                CreateKey(VkV, vScan, 0),
+                CreateKey(VkV, vScan, NativeMethods.KEYEVENTF_KEYUP),
+                CreateKey(VkControl, ctrlScan, NativeMethods.KEYEVENTF_KEYUP)
+            };
+            uint sent = NativeMethods.SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(NativeMethods.INPUT)));
+            if (sent != (uint)events.Length)
+            {
+                RemoteClipboard.CancelPending();
+                return InjectResult.Failure(Interrupted);
+            }
+            RemoteClipboard.ScheduleRestore();
             return InjectResult.Success();
         }
 
