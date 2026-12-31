@@ -7,8 +7,8 @@
 <h3 align="center">把手机变成 Windows 电脑的无线语音键盘。</h3>
 
 <p align="center">
-  <a href="README.md"><img alt="中文" src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E4%B8%AD%E6%96%87-brightgreen"></a>
-  <a href="README_EN.md"><img alt="English" src="https://img.shields.io/badge/Language-English-blue"></a>
+  <a href="README.md"><img alt="中文" src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E4%B8%AD%E6%96%87-brightgreen?style=flat-square"></a>
+  <a href="README_EN.md"><img alt="English" src="https://img.shields.io/badge/Language-English-blue?style=flat-square"></a>
   <a href="https://github.com/nobugd/AirType/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/nobugd/AirType?style=flat-square&label=release&color=16a36a"></a>
   <img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0a66ff?style=flat-square&logo=windows11&logoColor=white">
   <img alt="Full edition about 5 MB" src="https://img.shields.io/badge/size-~5%20MB-64748b?style=flat-square">
