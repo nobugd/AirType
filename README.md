@@ -7,8 +7,8 @@
 <h3 align="center">把手机变成 Windows 电脑的无线语音键盘。</h3>
 
 <p align="center">
-  <a href="README.md"><img alt="README · 中文" src="https://img.shields.io/badge/README-%E4%B8%AD%E6%96%87-0a66ff?style=flat-square"></a>
-  <a href="README_EN.md"><img alt="README · English" src="https://img.shields.io/badge/README-English-64748b?style=flat-square"></a>
+  <a href="README.md"><img alt="中文" src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E4%B8%AD%E6%96%87-brightgreen"></a>
+  <a href="README_EN.md"><img alt="English" src="https://img.shields.io/badge/Language-English-blue"></a>
   <a href="https://github.com/nobugd/AirType/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/nobugd/AirType?style=flat-square&label=release&color=16a36a"></a>
   <img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0a66ff?style=flat-square&logo=windows11&logoColor=white">
   <img alt="Full edition about 5 MB" src="https://img.shields.io/badge/size-~5%20MB-64748b?style=flat-square">
@@ -26,9 +26,12 @@
   <sub>44 秒 · 含配乐 · 约 7 MB ｜ 上方为静音动态预览，点击画面直接下载</sub>
 </p>
 
+## 简介
+
 轻语 AirType 把手机变成 Windows 电脑的**无线语音键盘**：手机扫一下二维码即可使用，免装 App、不用电脑麦克风；沿用熟悉的 iOS / Android 手机键盘语音输入、标点与中英混说，文字直达电脑当前光标——特别适合口述 AI 提示词、整理笔记或在办公室小声输入。
 
 <p align="center">
+  <a href="#简介">简介</a> ·
   <a href="#核心特性">核心特性</a> ·
   <a href="#两种发送模式">两种模式</a> ·
   <a href="#界面一览">界面</a> ·
